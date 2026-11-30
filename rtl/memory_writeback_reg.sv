@@ -34,7 +34,7 @@ module memory_writeback_reg #(
             result_srcW <= '0;
             validW <= 1'b0;
         end else begin
-            ALU_outW <= alu_outM;
+            ALU_outW <= ALU_outM;
             mem_outW <= mem_outM;
             immW <= immM;
             pc_plus4W <= pc_plus4M;
