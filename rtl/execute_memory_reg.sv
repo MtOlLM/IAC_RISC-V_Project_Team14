@@ -1,30 +1,47 @@
-module execute_memory_reg (
-    input  logic        clk,
-    input  logic        rst,
-    input  logic [31:0] alu_outE, write_dataE, immE, pc_plus4E,
-    input  logic [ 4:0] rdE,
-    input  logic [ 2:0] funct3E,
-    input  logic        reg_writeE,
-    input  logic [ 1:0] result_srcE,
-    input  logic [ 3:0] mem_writeE,
-    input  logic        validE,
+module execute_memory_reg #(
+    parameter DATA_WIDTH     = 32,
+    parameter REG_ADDR_WIDTH = 5
+) (
+    input logic clk,
+    input logic rst,
 
-    output logic [31:0] alu_outM, write_dataM, immM, pc_plus4M,
-    output logic [ 4:0] rdM,
-    output logic [ 2:0] funct3M,
-    output logic        reg_writeM,
-    output logic [ 1:0] result_srcM,
-    output logic [ 3:0] mem_writeM,
-    output logic        validM
+    input logic [    DATA_WIDTH-1:0] ALU_outE,
+    input logic [    DATA_WIDTH-1:0] rd2E,
+    input logic [    DATA_WIDTH-1:0] immE,
+    input logic [    DATA_WIDTH-1:0] pc_plus4E,
+    input logic [REG_ADDR_WIDTH-1:0] rdE,
+    input logic [               2:0] funct3E,
+    input logic                      reg_writeE,
+    input logic [               1:0] result_srcE,
+    input logic [               3:0] mem_writeE,
+    input logic                      validE,
+
+    output logic [    DATA_WIDTH-1:0] ALU_outM,
+    output logic [    DATA_WIDTH-1:0] rd2M,
+    output logic [    DATA_WIDTH-1:0] immM,
+    output logic [    DATA_WIDTH-1:0] pc_plus4M,
+    output logic [REG_ADDR_WIDTH-1:0] rdM,
+    output logic [               2:0] funct3M,
+    output logic                      reg_writeM,
+    output logic [               1:0] result_srcM,
+    output logic [               3:0] mem_writeM,
+    output logic                      validM
 );
     always_ff @(posedge clk)
         if (rst) begin
-            alu_outM <= '0; write_dataM <= '0; immM <= '0; pc_plus4M <= '0;
-            rdM <= '0; funct3M <= '0; reg_writeM <= 1'b0; result_srcM <= '0;
-            mem_writeM <= '0; validM <= 1'b0;
+            ALU_outM <= '0;
+            rd2M <= '0;
+            immM <= '0;
+            pc_plus4M <= '0;
+            rdM <= '0;
+            funct3M <= '0;
+            reg_writeM <= 1'b0;
+            result_srcM <= '0;
+            mem_writeM <= '0;
+            validM <= 1'b0;
         end else begin
-            alu_outM <= alu_outE;
-            write_dataM <= write_dataE;
+            ALU_outM <= ALU_outE;
+            rd2M <= rd2E;
             immM <= immE;
             pc_plus4M <= pc_plus4E;
             rdM <= rdE;
