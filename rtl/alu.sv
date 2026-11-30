@@ -32,7 +32,7 @@ module alu #(
             OR:      ALUout = ALUOp1 | ALUOp2;
             AND:     ALUout = ALUOp1 & ALUOp2;
             SUB:     ALUout = ALUOp1 - ALUOp2;
-            SRA:     ALUout = ALUOp1 >>> (ALUOp2[4:0]);
+            SRA:     ALUout = $signed(ALUOp1) >>> (ALUOp2[4:0]);
             default: ALUout = {(DATA_WIDTH) {1'b0}};
         endcase
 
