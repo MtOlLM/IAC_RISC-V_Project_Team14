@@ -3,7 +3,7 @@ module program_counter #(
 ) (
     input  logic        clk,
     input  logic        rst,
-    input  logic        en,         // 0 = stall (hold pc)
+    input  logic        stallF,     // 1 = stall (hold pc)
     input  logic        pc_src,     // 1 = jump to pc_target
     input  logic [31:0] pc_target,  // branch/jump target, computed outside the PC
     output logic [31:0] pc,
@@ -13,6 +13,6 @@ module program_counter #(
 
     always_ff @(posedge clk) begin
         if (rst)     pc <= RESET_PC;
-        else if (en) pc <= pc_src ? pc_target : inc_pc;
+        else if (!stallF) pc <= pc_src ? (pc_target & 32'hFFFE) : inc_pc;
     end
 endmodule
