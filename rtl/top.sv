@@ -14,9 +14,11 @@ module top #(
 
     // Decode
     logic [DATA_WIDTH-1:0] instrD, pcD, pc_plus4D, rd1D, rd2D, immD;
-    logic validD, reg_writeD, branchD, jumpD, jalrD;
+    logic validD, reg_writeD, branchD, jumpD;
     logic [2:0] imm_srcD;
-    logic [REG_ADDR_WIDTH-1:0] ALU_ctrlD, mem_writeD, rs1D, rs2D, rdD;
+    logic [REG_ADDR_WIDTH-1:0] rs1D, rs2D, rdD;
+    logic [3:0] mem_writeD;
+    logic [4:0] ALU_ctrlD;
     logic [2:1] ALU_srcD;
     logic [1:0] result_srcD;
     logic [2:0] funct3D;
@@ -26,8 +28,9 @@ module top #(
     logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, pc_targetE;
     logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
     logic [2:0] funct3E;
-    logic validE, reg_writeE, branchE, jumpE, jalrE, pc_srcE;
-    logic [3:0] ALU_ctrlE, branch_ctrlE, mem_writeE;
+    logic validE, reg_writeE, branchE, jumpE, pc_srcE;
+    logic [3:0] branch_ctrlE, mem_writeE;
+    logic [4:0] ALU_ctrlE;
     logic [2:1] ALU_srcE;
     logic [1:0] result_srcE;
 
@@ -98,6 +101,7 @@ module top #(
         .opcode    (instrD[6:0]),
         .funct3    (instrD[14:12]),
         .funct7_5  (instrD[30]),
+        .funct7_0  (instrD[25]),
         .reg_write (reg_writeD),
         .branch    (branchD),
         .jump      (jumpD),

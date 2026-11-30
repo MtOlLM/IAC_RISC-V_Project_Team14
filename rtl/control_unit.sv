@@ -7,9 +7,7 @@ module control_unit (
     output logic         branch,       
     output logic         jump,         // for jal or jalr
     output logic [  2:0] imm_src,
-    output logic [  4:0] ALU_control,
-    output logic [  2:1] ALU_src,      //more intuitive, ALU_src[1] for op1 and ALU_src[2] for op2
-    output logic [  3:0] ALU_ctrl,
+    output logic [  4:0] ALU_ctrl,
     output logic [  2:1] ALU_src,      //[1] for op1 and [2] for op2
     output logic [  3:0] mem_write,
     output logic [  1:0] result_src
@@ -35,7 +33,7 @@ module control_unit (
         INC_PC
     } result_src_type;
 
-    localparam logic [4:0] ADD          = 4'b0_0_000;
+    localparam logic [4:0] ADD          = 5'b0_0_000;
 
     localparam logic [6:0] OPTYPE_R     = 7'b011_0011;
     localparam logic [6:0] OPTYPE_I     = 7'b001_0011;
@@ -62,14 +60,14 @@ module control_unit (
         case (opcode)
             OPTYPE_R: begin
                 reg_write = TRUE;
-                ALU_ctrl = {funct7_5, funct3};
+                ALU_ctrl = {funct7_0, funct7_5, funct3};
             end
             OPTYPE_I: begin
                 reg_write  = TRUE;
                 ALU_src[2] = TRUE;
-                ALU_ctrl = {1'b0, funct3};
+                ALU_ctrl = {2'b00, funct3};
                 // Only right shifts use instruction bit 30.
-                if (funct3 == 3'b101) ALU_control[3] = funct7_5;
+                if (funct3 == 3'b101) ALU_ctrl[3] = funct7_5;
             end
             OPTYPE_S: begin
                 imm_src     = S_IMM;

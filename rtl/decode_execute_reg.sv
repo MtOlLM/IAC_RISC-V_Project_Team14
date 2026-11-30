@@ -21,7 +21,7 @@ module decode_execute_reg #(
     input  logic                      jumpD,
     input  logic [               1:0] result_srcD,
     input  logic [               3:0] mem_writeD,
-    input  logic [               3:0] ALU_ctrlD,
+    input  logic [               4:0] ALU_ctrlD,
     input  logic [               2:1] ALU_srcD,
     input  logic                      validD,
     // data
@@ -40,7 +40,7 @@ module decode_execute_reg #(
     output logic                      jumpE,
     output logic [               1:0] result_srcE,
     output logic [               3:0] mem_writeE,
-    output logic [               3:0] ALU_ctrlE,
+    output logic [               4:0] ALU_ctrlE,
     output logic [               2:1] ALU_srcE,
     output logic                      validE
 );
