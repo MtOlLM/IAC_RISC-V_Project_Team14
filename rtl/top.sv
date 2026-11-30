@@ -1,5 +1,6 @@
 module top #(
-    parameter DATA_WIDTH = 32
+    parameter DATA_WIDTH     = 32,
+    parameter REG_ADDR_WIDTH = 5
 ) (
     input  logic                    clk,
     input  logic                    rst,
@@ -13,46 +14,55 @@ module top #(
 
     // Decode
     logic [DATA_WIDTH-1:0] instrD, pcD, pc_plus4D, rd1D, rd2D, immD;
-    logic                 validD, reg_writeD, branchD, jumpD, jalrD;
-    logic [2:0]           imm_srcD;
-    logic [3:0]           ALU_controlD, mem_writeD;
-    logic [2:1]           ALU_srcD;
-    logic [1:0]           result_srcD;
+    logic validD, reg_writeD, branchD, jumpD, jalrD;
+    logic [2:0] imm_srcD;
+    logic [REG_ADDR_WIDTH-1:0] ALU_ctrlD, mem_writeD, rs1D, rs2D, rdD;
+    logic [2:1] ALU_srcD;
+    logic [1:0] result_srcD;
+    logic [2:0] funct3D;
 
     // Execute
     logic [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE;
-    logic [DATA_WIDTH-1:0] alu_op1E, alu_op2E, alu_outE, pc_targetE;
-    logic [4:0]           rdE;
-    logic [2:0]           funct3E;
-    logic                 validE, reg_writeE, branchE, jumpE, jalrE, pc_srcE;
-    logic [3:0]           ALU_controlE, branch_ctrlE, mem_writeE;
-    logic [2:1]           ALU_srcE;
-    logic [1:0]           result_srcE;
+    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, pc_targetE;
+    logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
+    logic [2:0] funct3E;
+    logic validE, reg_writeE, branchE, jumpE, jalrE, pc_srcE;
+    logic [3:0] ALU_ctrlE, branch_ctrlE, mem_writeE;
+    logic [2:1] ALU_srcE;
+    logic [1:0] result_srcE;
 
     // Memory
-    logic [DATA_WIDTH-1:0] alu_outM, write_dataM, immM, pc_plus4M, mem_outM;
-    logic [4:0]           rdM;
-    logic [2:0]           funct3M;
-    logic                 validM, reg_writeM;
-    logic [3:0]           mem_writeM, store_enM;
-    logic [1:0]           result_srcM;
+    logic [DATA_WIDTH-1:0] ALU_outM, rd2M, immM, pc_plus4M, mem_outM;
+    logic [REG_ADDR_WIDTH-1:0] rdM;
+    logic [               2:0] funct3M;
+    logic validM, reg_writeM;
+    logic [3:0] mem_writeM, store_enM;
+    logic [1:0] result_srcM;
 
     // Writeback
-    logic [DATA_WIDTH-1:0] alu_outW, mem_outW, immW, pc_plus4W, resultW;
-    logic [4:0]           rdW;
-    logic                 validW, reg_writeW;
-    logic [1:0]           result_srcW;
+    logic [DATA_WIDTH-1:0] ALU_outW, mem_outW, immW, pc_plus4W, resultW;
+    logic [REG_ADDR_WIDTH-1:0] rdW;
+    logic validW, reg_writeW;
+    logic [1:0] result_srcW;
+
+    // Hazard Unit
+    logic stallF, stallD, flushD, flushE;
+    logic [1:0] forwardAE, forwardBE;
+    logic [DATA_WIDTH-1:0] forwardA, forwardB;
 
     // Fetch
-    program_counter program_counter (
+    program_counter #(
+        .RESET_PC(32'hBFC0_0000)
+    ) program_counter (
         .clk      (clk),
         .rst      (rst),
-        .en       (1'b1),
+        .stallF   (stallF),
         .pc_src   (pc_srcE),
         .pc_target(pc_targetE),
         .pc       (pcF),
         .inc_pc   (pc_plus4F)
     );
+
 
     ROM instr_mem (
         .addr(pcF),
@@ -60,37 +70,42 @@ module top #(
     );
 
     // Fetch/decode registers
-    pipe_reg #(.WIDTH(DATA_WIDTH)) fd_instr_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(instrF), .q(instrD)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) fd_pc_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(pcF), .q(pcD)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) fd_pc_plus4_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(pc_plus4F), .q(pc_plus4D)
-    );
-    pipe_reg #(.WIDTH(1)) fd_valid_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(1'b1), .q(validD)
+    fetch_decode_reg #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) fetch_decode_reg (
+        .clk      (clk),
+        .rst      (rst),
+        .stallF   (stallF),
+        .flushD   (flushD),
+        .instrF   (instrF),
+        .pcF      (pcF),
+        .pc_plus4F(pc_plus4F),
+        .instrD   (instrD),
+        .pcD      (pcD),
+        .pc_plus4D(pc_plus4D),
+        .validD   (validD)
     );
 
     // Decode
+    always_comb begin
+        funct3D = instrD[14:12];
+        rs1D = instrD[19:15];
+        rs2D = instrD[24:20];
+        rdD = instrD[11:7];
+    end
+
     control_unit control_unit (
-        .opcode     (instrD[6:0]),
-        .funct3     (instrD[14:12]),
-        .funct7_5   (instrD[30]),
-        .reg_write  (reg_writeD),
-        .branch     (branchD),
-        .jump       (jumpD),
-        .jalr       (jalrD),
-        .imm_src    (imm_srcD),
-        .ALU_control(ALU_controlD),
-        .ALU_src    (ALU_srcD),
-        .mem_write  (mem_writeD),
-        .result_src (result_srcD)
+        .opcode    (instrD[6:0]),
+        .funct3    (instrD[14:12]),
+        .funct7_5  (instrD[30]),
+        .reg_write (reg_writeD),
+        .branch    (branchD),
+        .jump      (jumpD),
+        .imm_src   (imm_srcD),
+        .ALU_ctrl  (ALU_ctrlD),
+        .ALU_src   (ALU_srcD),
+        .mem_write (mem_writeD),
+        .result_src(result_srcD)
     );
 
     sign_ext sign_ext (
@@ -99,11 +114,15 @@ module top #(
         .out    (immD)
     );
 
-    regfile regfile (
-        .AD1(instrD[19:15]),
-        .AD2(instrD[24:20]),
+    regfile #(
+        .DATA_WIDTH   (DATA_WIDTH),
+        .ADDRESS_WIDTH(REG_ADDR_WIDTH)
+    ) regfile (
+        .AD1(rs1D),
+        .AD2(rs2D),
         .AD3(rdW),
         .clk(clk),
+        .rst(rst),
         .WE3(reg_writeW & validW),
         .WD3(resultW),
         .RD1(rd1D),
@@ -112,200 +131,203 @@ module top #(
     );
 
     // Decode/execute registers
-    pipe_reg #(.WIDTH(DATA_WIDTH)) de_rd1_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(rd1D), .q(rd1E)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) de_rd2_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(rd2D), .q(rd2E)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) de_pc_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(pcD), .q(pcE)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) de_pc_plus4_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(pc_plus4D), .q(pc_plus4E)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) de_imm_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(immD), .q(immE)
-    );
-    pipe_reg #(.WIDTH(5)) de_rd_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(instrD[11:7]), .q(rdE)
-    );
-    pipe_reg #(.WIDTH(3)) de_funct3_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(instrD[14:12]), .q(funct3E)
-    );
-    pipe_reg #(.WIDTH(1)) de_reg_write_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(reg_writeD), .q(reg_writeE)
-    );
-    pipe_reg #(.WIDTH(1)) de_branch_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(branchD), .q(branchE)
-    );
-    pipe_reg #(.WIDTH(1)) de_jump_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(jumpD), .q(jumpE)
-    );
-    pipe_reg #(.WIDTH(1)) de_jalr_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(jalrD), .q(jalrE)
-    );
-    pipe_reg #(.WIDTH(2)) de_result_src_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(result_srcD), .q(result_srcE)
-    );
-    pipe_reg #(.WIDTH(4)) de_mem_write_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(mem_writeD), .q(mem_writeE)
-    );
-    pipe_reg #(.WIDTH(4)) de_alu_control_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(ALU_controlD), .q(ALU_controlE)
-    );
-    pipe_reg #(.WIDTH(2)) de_alu_src_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(ALU_srcD), .q(ALU_srcE)
-    );
-    pipe_reg #(.WIDTH(1)) de_valid_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(validD), .q(validE)
+    decode_execute_reg #(
+        .DATA_WIDTH    (DATA_WIDTH),
+        .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
+    ) decode_execute_reg (
+        .clk        (clk),
+        .rst        (rst),
+        .flushE     (flushE),
+        .rd1D       (rd1D),
+        .rd2D       (rd2D),
+        .pcD        (pcD),
+        .pc_plus4D  (pc_plus4D),
+        .immD       (immD),
+        .rs1D       (rs1D),
+        .rs2D       (rs2D),
+        .rdD        (rdD),
+        .funct3D    (funct3D),
+        .reg_writeD (reg_writeD),
+        .branchD    (branchD),
+        .jumpD      (jumpD),
+        .result_srcD(result_srcD),
+        .mem_writeD (mem_writeD),
+        .ALU_ctrlD  (ALU_ctrlD),
+        .ALU_srcD   (ALU_srcD),
+        .validD     (validD),
+        .rd1E       (rd1E),
+        .rd2E       (rd2E),
+        .pcE        (pcE),
+        .pc_plus4E  (pc_plus4E),
+        .immE       (immE),
+        .rs1E       (rs1E),
+        .rs2E       (rs2E),
+        .rdE        (rdE),
+        .funct3E    (funct3E),
+        .reg_writeE (reg_writeE),
+        .branchE    (branchE),
+        .jumpE      (jumpE),
+        .result_srcE(result_srcE),
+        .mem_writeE (mem_writeE),
+        .ALU_ctrlE  (ALU_ctrlE),
+        .ALU_srcE   (ALU_srcE),
+        .validE     (validE)
     );
 
     // Execute
-    mux ALU_op1_mux (
+    mux4 #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) forwardA_mux (
         .in0(rd1E),
+        .in1(resultW),
+        .in2(ALU_outM),
+        .in3('0),
+        .sel(forwardAE),
+        .out(forwardA)
+    );
+
+    mux4 #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) forwardB_mux (
+        .in0(rd2E),
+        .in1(resultW),
+        .in2(ALU_outM),
+        .in3('0),
+        .sel(forwardBE),
+        .out(forwardB)
+    );
+
+
+    mux ALU_op1_mux (
+        .in0(forwardA),
         .in1(pcE),
         .sel(ALU_srcE[1]),
-        .out(alu_op1E)
+        .out(ALU_op1E)
     );
 
     mux ALU_op2_mux (
-        .in0(rd2E),
+        .in0(forwardB),
         .in1(immE),
         .sel(ALU_srcE[2]),
-        .out(alu_op2E)
+        .out(ALU_op2E)
     );
 
     alu ALU (
-        .ALUOp1     (alu_op1E),
-        .ALUOp2     (alu_op2E),
-        .ALUctrl    (ALU_controlE),
-        .ALUout     (alu_outE),
+        .ALUOp1     (ALU_op1E),
+        .ALUOp2     (ALU_op2E),
+        .ALUctrl    (ALU_ctrlE),
+        .ALUout     (ALU_outE),
         .branch_ctrl(branch_ctrlE)
     );
 
     branch_unit branch_unit (
-        .branch     (branchE & validE),
-        .jump       (jumpE & validE),
+        .validD     (validD),
+        .branch     (branchE),
+        .jump       (jumpE),
         .funct3     (funct3E),
         .branch_ctrl(branch_ctrlE),
         .pc_src     (pc_srcE)
     );
 
-    // JALR uses rs1 as its base. Other targets use the instruction PC.
-    assign pc_targetE = ((jalrE ? rd1E : pcE) + immE) & ~32'd1;
-
     // Execute/memory registers
-    pipe_reg #(.WIDTH(DATA_WIDTH)) em_alu_out_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(alu_outE), .q(alu_outM)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) em_write_data_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(rd2E), .q(write_dataM)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) em_imm_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(immE), .q(immM)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) em_pc_plus4_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(pc_plus4E), .q(pc_plus4M)
-    );
-    pipe_reg #(.WIDTH(5)) em_rd_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(rdE), .q(rdM)
-    );
-    pipe_reg #(.WIDTH(3)) em_funct3_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(funct3E), .q(funct3M)
-    );
-    pipe_reg #(.WIDTH(1)) em_reg_write_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(reg_writeE), .q(reg_writeM)
-    );
-    pipe_reg #(.WIDTH(2)) em_result_src_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(result_srcE), .q(result_srcM)
-    );
-    pipe_reg #(.WIDTH(4)) em_mem_write_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(mem_writeE), .q(mem_writeM)
-    );
-    pipe_reg #(.WIDTH(1)) em_valid_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(validE), .q(validM)
+    execute_memory_reg #(
+        .DATA_WIDTH    (DATA_WIDTH),
+        .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
+    ) execute_memory_reg (
+        .clk        (clk),
+        .rst        (rst),
+        .ALU_outE   (ALU_outE),
+        .rd2E       (rd2E),
+        .immE       (immE),
+        .pc_plus4E  (pc_plus4E),
+        .rdE        (rdE),
+        .funct3E    (funct3E),
+        .reg_writeE (reg_writeE),
+        .result_srcE(result_srcE),
+        .mem_writeE (mem_writeE),
+        .validE     (validE),
+        .ALU_outM   (ALU_outM),
+        .rd2M       (rd2M),
+        .immM       (immM),
+        .pc_plus4M  (pc_plus4M),
+        .rdM        (rdM),
+        .funct3M    (funct3M),
+        .reg_writeM (reg_writeM),
+        .result_srcM(result_srcM),
+        .mem_writeM (mem_writeM),
+        .validM     (validM)
     );
 
     // Memory
-    assign store_enM = validM ? mem_writeM : 4'b0000;
-
     mcu MCU (
         .clk     (clk),
-        .w_en    (store_enM),
+        .w_en    (mem_writeM & {4{validM}}),
         .funct3  (funct3M),
-        .data_in (write_dataM),
-        .addr    (alu_outM),
+        .data_in (rd2M),
+        .addr    (ALU_outM),
         .data_out(mem_outM)
     );
 
     // Memory/writeback registers
-    pipe_reg #(.WIDTH(DATA_WIDTH)) mw_alu_out_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(alu_outM), .q(alu_outW)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) mw_mem_out_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(mem_outM), .q(mem_outW)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) mw_imm_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(immM), .q(immW)
-    );
-    pipe_reg #(.WIDTH(DATA_WIDTH)) mw_pc_plus4_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(pc_plus4M), .q(pc_plus4W)
-    );
-    pipe_reg #(.WIDTH(5)) mw_rd_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(rdM), .q(rdW)
-    );
-    pipe_reg #(.WIDTH(1)) mw_reg_write_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(reg_writeM), .q(reg_writeW)
-    );
-    pipe_reg #(.WIDTH(2)) mw_result_src_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(result_srcM), .q(result_srcW)
-    );
-    pipe_reg #(.WIDTH(1)) mw_valid_reg (
-        .clk(clk), .rst(rst), .en(1'b1), .clr(1'b0),
-        .d(validM), .q(validW)
+    memory_writeback_reg #(
+        .DATA_WIDTH    (DATA_WIDTH),
+        .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
+    ) memory_writeback_reg (
+        .clk        (clk),
+        .rst        (rst),
+        .ALU_outM   (ALU_outM),
+        .mem_outM   (mem_outM),
+        .immM       (immM),
+        .pc_plus4M  (pc_plus4M),
+        .rdM        (rdM),
+        .reg_writeM (reg_writeM),
+        .result_srcM(result_srcM),
+        .validM     (validM),
+        .ALU_outW   (ALU_outW),
+        .mem_outW   (mem_outW),
+        .immW       (immW),
+        .pc_plus4W  (pc_plus4W),
+        .rdW        (rdW),
+        .reg_writeW (reg_writeW),
+        .result_srcW(result_srcW),
+        .validW     (validW)
     );
 
     // Writeback
     mux4 result_mux (
-        .in0(alu_outW),
+        .in0(ALU_outW),
         .in1(mem_outW),
         .in2(immW),
         .in3(pc_plus4W),
         .sel(result_srcW),
         .out(resultW)
     );
+
+    //Hazard Unit
+    hazard_unit #(
+        .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
+    ) u_hazard_unit (
+        .stallF     (stallF),
+        .rs1D       (rs1D),
+        .rs2D       (rs2D),
+        .validD     (validD),
+        .stallD     (stallD),
+        .flushD     (flushD),
+        .rs1E       (rs1E),
+        .rs2E       (rs2E),
+        .rdE        (rdE),
+        .result_srcE(result_srcE),
+        .pc_srcE    (pc_srcE),
+        .validE     (validE),
+        .forwardAE  (forwardAE),
+        .forwardBE  (forwardBE),
+        .flushE     (flushE),
+        .rdM        (rdM),
+        .reg_writeM (reg_writeM),
+        .validM     (validM),
+        .rdW        (rdW),
+        .validW     (validW),
+        .reg_writeW (reg_writeW)
+    );
+
 endmodule
