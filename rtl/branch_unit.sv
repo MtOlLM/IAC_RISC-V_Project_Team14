@@ -59,7 +59,7 @@ module branch_unit #(
 
         if (jumpE) begin
             up_taken  = 1'b1;
-            up_target = ALU_outE;
+            up_target = jalrE ? (ALU_outE & ~32'h1) : ALU_outE;
         end
 
         mispredict = validE && ((up_taken != pred_takenE) || (up_taken && up_target != pred_targetE));
