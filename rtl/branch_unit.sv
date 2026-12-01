@@ -11,6 +11,7 @@ module branch_unit #(
     input  logic                      jumpE,
     input  logic                      branchE,
     input  logic [    DATA_WIDTH-1:0] ALU_outE,
+    input  logic [    DATA_WIDTH-1:0] btaE,
     input  logic [    DATA_WIDTH-1:0] pred_targetE,
     input  logic [    DATA_WIDTH-1:0] pc_plus4E,
     input  logic                      pred_takenE,
@@ -53,7 +54,7 @@ module branch_unit #(
                 BGEU:    up_taken = ~branch_ctrlE[0];
                 default: ;
             endcase
-            up_target = ALU_outE;
+            up_target = btaE;
         end
 
         if (jumpE) begin

@@ -84,8 +84,6 @@ module control_unit (
             OPTYPE_B: begin
                 imm_src = B_IMM;
                 branch  = TRUE;     // taken/not-taken is decided in branch_unit
-                ALU_src[1] = TRUE;
-                ALU_src[2] = TRUE;
             end
             OPTYPE_I_L: begin
                 reg_write  = TRUE;
