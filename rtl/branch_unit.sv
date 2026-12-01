@@ -54,7 +54,7 @@ module branch_unit #(
                 BGEU:    up_taken = ~branch_ctrlE[0];
                 default: ;
             endcase
-            up_target = btaE;
+            if(up_taken) up_target = btaE;
         end
 
         if (jumpE) begin
