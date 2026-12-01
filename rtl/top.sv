@@ -1,6 +1,12 @@
 module top #(
-    parameter DATA_WIDTH     = 32,
-    parameter REG_ADDR_WIDTH = 5
+    parameter DATA_WIDTH = 32,
+    parameter REG_ADDR_WIDTH = 5,
+    parameter INSTR_ADDR_WIDTH = 12,  //width of bits in address used for instruction memory, including the byte offset
+    parameter logic [DATA_WIDTH-INSTR_ADDR_WIDTH-1:0] INSTR_ADDR_PREFIX = 20'hBFC0_0,
+    parameter BTB_SET_WIDTH = 6,
+    parameter BTB_WAY_WIDTH = 1,
+    parameter BHT_SET_WIDTH = 8,
+    parameter RAS_PTR_WIDTH = 4
 ) (
     input  logic                    clk,
     input  logic                    rst,
@@ -10,12 +16,15 @@ module top #(
     // A cleared valid bit marks a bubble.
 
     // Fetch
-    logic [DATA_WIDTH-1:0] pcF, pc_plus4F, instrF;
+    logic [DATA_WIDTH-1:0] pcF, pc_plus4F, instrF, pred_targetF;
+    logic [RAS_PTR_WIDTH-1:0] ras_ptrF;
+    logic pred_takenF, stallF;
 
     // Decode
-    logic [DATA_WIDTH-1:0] instrD, pcD, pc_plus4D, rd1D, rd2D, immD;
-    logic validD, reg_writeD, branchD, jumpD;
-    logic [2:0] imm_srcD;
+    logic [DATA_WIDTH-1:0] instrD, pcD, pc_plus4D, rd1D, rd2D, immD, pred_targetD;
+    logic validD, reg_writeD, branchD, jumpD, jalrD, stallD, flushD, pred_takenD;
+    logic [RAS_PTR_WIDTH-1:0] ras_ptrD;
+    logic [              2:0] imm_srcD;
     logic [REG_ADDR_WIDTH-1:0] rs1D, rs2D, rdD;
     logic [3:0] mem_writeD;
     logic [4:0] ALU_ctrlD;
@@ -24,15 +33,18 @@ module top #(
     logic [2:0] funct3D;
 
     // Execute
-    logic [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE;
-    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, pc_targetE;
+    logic [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE, pred_targetE, up_target;
+    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, pc_targetE, forwardA, forwardB;
     logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
-    logic [2:0] funct3E;
-    logic validE, reg_writeE, branchE, jumpE, pc_srcE;
+    logic [RAS_PTR_WIDTH-1:0] ras_ptrE;
+    logic [              2:0] funct3E;
+    logic validE, reg_writeE, branchE, jumpE, jalrE, flushE, pred_takenE, mispredict;
     logic [3:0] branch_ctrlE, mem_writeE;
     logic [4:0] ALU_ctrlE;
     logic [2:1] ALU_srcE;
-    logic [1:0] result_srcE;
+    logic [1:0] result_srcE, forwardAE, forwardBE;
+    logic up_en, up_taken;
+    logic [2:0] up_type;
 
     // Memory
     logic [DATA_WIDTH-1:0] ALU_outM, rd2M, immM, pc_plus4M, mem_outM;
@@ -48,24 +60,21 @@ module top #(
     logic validW, reg_writeW;
     logic [1:0] result_srcW;
 
-    // Hazard Unit
-    logic stallF, stallD, flushD, flushE;
-    logic [1:0] forwardAE, forwardBE;
-    logic [DATA_WIDTH-1:0] forwardA, forwardB;
-
     // Fetch
     program_counter #(
-        .RESET_PC(32'hBFC0_0000)
-    ) program_counter (
-        .clk      (clk),
-        .rst      (rst),
-        .stallF   (stallF),
-        .pc_src   (pc_srcE),
-        .pc_target(pc_targetE),
-        .pc       (pcF),
-        .inc_pc   (pc_plus4F)
+        .DATA_WIDTH(DATA_WIDTH),
+        .RESET_PC  (32'hBFC0_0000)
+    ) u_program_counter (
+        .clk        (clk),
+        .rst        (rst),
+        .stallF     (stallF),
+        .pred_taken (pred_taken),
+        .pred_target(pred_target),
+        .mispredict (mispredict),
+        .recovery_pc(up_target),
+        .pc         (pcF),
+        .inc_pc     (pc_plus4F)
     );
-
 
     ROM instr_mem (
         .addr(pcF),
@@ -74,19 +83,26 @@ module top #(
 
     // Fetch/decode registers
     fetch_decode_reg #(
-        .DATA_WIDTH(DATA_WIDTH)
+        .DATA_WIDTH   (DATA_WIDTH),
+        .RAS_PTR_WIDTH(RAS_PTR_WIDTH)
     ) fetch_decode_reg (
-        .clk      (clk),
-        .rst      (rst),
-        .stallF   (stallF),
-        .flushD   (flushD),
-        .instrF   (instrF),
-        .pcF      (pcF),
-        .pc_plus4F(pc_plus4F),
-        .instrD   (instrD),
-        .pcD      (pcD),
-        .pc_plus4D(pc_plus4D),
-        .validD   (validD)
+        .clk         (clk),
+        .rst         (rst),
+        .stallF      (stallF),
+        .flushD      (flushD),
+        .instrF      (instrF),
+        .pcF         (pcF),
+        .pc_plus4F   (pc_plus4F),
+        .instrD      (instrD),
+        .pcD         (pcD),
+        .pc_plus4D   (pc_plus4D),
+        .pred_takenF (pred_takenF),
+        .pred_targetF(pred_targetF),
+        .ras_ptrF    (ras_ptrF),
+        .pred_takenD (pred_takenD),
+        .pred_targetD(pred_targetD),
+        .ras_ptrD    (ras_ptrD),
+        .validD      (validD)
     );
 
     // Decode
@@ -105,6 +121,7 @@ module top #(
         .reg_write (reg_writeD),
         .branch    (branchD),
         .jump      (jumpD),
+        .jalr      (jalrD),
         .imm_src   (imm_srcD),
         .ALU_ctrl  (ALU_ctrlD),
         .ALU_src   (ALU_srcD),
@@ -137,46 +154,56 @@ module top #(
     // Decode/execute registers
     decode_execute_reg #(
         .DATA_WIDTH    (DATA_WIDTH),
-        .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
-    ) decode_execute_reg (
-        .clk        (clk),
-        .rst        (rst),
-        .flushE     (flushE),
-        .rd1D       (rd1D),
-        .rd2D       (rd2D),
-        .pcD        (pcD),
-        .pc_plus4D  (pc_plus4D),
-        .immD       (immD),
-        .rs1D       (rs1D),
-        .rs2D       (rs2D),
-        .rdD        (rdD),
-        .funct3D    (funct3D),
-        .reg_writeD (reg_writeD),
-        .branchD    (branchD),
-        .jumpD      (jumpD),
-        .result_srcD(result_srcD),
-        .mem_writeD (mem_writeD),
-        .ALU_ctrlD  (ALU_ctrlD),
-        .ALU_srcD   (ALU_srcD),
-        .validD     (validD),
-        .rd1E       (rd1E),
-        .rd2E       (rd2E),
-        .pcE        (pcE),
-        .pc_plus4E  (pc_plus4E),
-        .immE       (immE),
-        .rs1E       (rs1E),
-        .rs2E       (rs2E),
-        .rdE        (rdE),
-        .funct3E    (funct3E),
-        .reg_writeE (reg_writeE),
-        .branchE    (branchE),
-        .jumpE      (jumpE),
-        .result_srcE(result_srcE),
-        .mem_writeE (mem_writeE),
-        .ALU_ctrlE  (ALU_ctrlE),
-        .ALU_srcE   (ALU_srcE),
-        .validE     (validE)
+        .REG_ADDR_WIDTH(REG_ADDR_WIDTH),
+        .RAS_PTR_WIDTH (RAS_PTR_WIDTH)
+    ) u_decode_execute_reg (
+        .clk         (clk),
+        .rst         (rst),
+        .flushE      (flushE),
+        .rd1D        (rd1D),
+        .rd2D        (rd2D),
+        .pcD         (pcD),
+        .pc_plus4D   (pc_plus4D),
+        .immD        (immD),
+        .rs1D        (rs1D),
+        .rs2D        (rs2D),
+        .rdD         (rdD),
+        .funct3D     (funct3D),
+        .rd1E        (rd1E),
+        .rd2E        (rd2E),
+        .pcE         (pcE),
+        .pc_plus4E   (pc_plus4E),
+        .immE        (immE),
+        .rs1E        (rs1E),
+        .rs2E        (rs2E),
+        .rdE         (rdE),
+        .funct3E     (funct3E),
+        .reg_writeD  (reg_writeD),
+        .branchD     (branchD),
+        .jumpD       (jumpD),
+        .jalrD       (jalrD),
+        .result_srcD (result_srcD),
+        .mem_writeD  (mem_writeD),
+        .ALU_ctrlD   (ALU_ctrlD),
+        .ALU_srcD    (ALU_srcD),
+        .reg_writeE  (reg_writeE),
+        .branchE     (branchE),
+        .jumpE       (jumpE),
+        .jalrE       (jalrE),
+        .result_srcE (result_srcE),
+        .mem_writeE  (mem_writeE),
+        .ALU_ctrlE   (ALU_ctrlE),
+        .ALU_srcE    (ALU_srcE),
+        .pred_takenD (pred_takenD),
+        .pred_targetD(pred_targetD),
+        .ras_ptrD    (ras_ptrD),
+        .pred_takenE (pred_takenE),
+        .pred_targetE(pred_targetE),
+        .ras_ptrE    (ras_ptrE),
+        .validD      (validD),
+        .validE      (validE)
     );
+
 
     // Execute
     mux4 #(
@@ -224,14 +251,30 @@ module top #(
         .branch_ctrl(branch_ctrlE)
     );
 
-    branch_unit branch_unit (
-        .validD     (validD),
-        .branch     (branchE),
-        .jump       (jumpE),
-        .funct3     (funct3E),
-        .branch_ctrl(branch_ctrlE),
-        .pc_src     (pc_srcE)
+    branch_unit #(
+        .DATA_WIDTH    (DATA_WIDTH),
+        .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
+    ) u_branch_unit (
+        .validE      (validE),
+        .branch_ctrlE(branch_ctrlE),
+        .funct3E     (funct3E),
+        .rs1E        (rs1E),
+        .rdE         (rdE),
+        .jalrE       (jalrE),
+        .jumpE       (jumpE),
+        .branchE     (branchE),
+        .ALU_outE    (ALU_outE),
+        .btaE        (pcE + immE),
+        .pred_targetE(pred_targetE),
+        .pc_plus4E   (pc_plus4E),
+        .pred_takenE (pred_takenE),
+        .up_en       (up_en),
+        .mispredict  (mispredict),
+        .up_taken    (up_taken),
+        .up_target   (up_target),
+        .up_type     (up_type)
     );
+
 
     // Execute/memory registers
     execute_memory_reg #(
@@ -311,27 +354,54 @@ module top #(
     hazard_unit #(
         .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
     ) u_hazard_unit (
-        .stallF     (stallF),
-        .rs1D       (rs1D),
-        .rs2D       (rs2D),
-        .validD     (validD),
-        .stallD     (stallD),
-        .flushD     (flushD),
-        .rs1E       (rs1E),
-        .rs2E       (rs2E),
-        .rdE        (rdE),
-        .result_srcE(result_srcE),
-        .pc_srcE    (pc_srcE),
-        .validE     (validE),
-        .forwardAE  (forwardAE),
-        .forwardBE  (forwardBE),
-        .flushE     (flushE),
-        .rdM        (rdM),
-        .reg_writeM (reg_writeM),
-        .validM     (validM),
-        .rdW        (rdW),
-        .validW     (validW),
-        .reg_writeW (reg_writeW)
+        .stallF       (stallF),
+        .rs1D         (rs1D),
+        .rs2D         (rs2D),
+        .validD       (validD),
+        .stallD       (stallD),
+        .flushD       (flushD),
+        .rs1E         (rs1E),
+        .rs2E         (rs2E),
+        .rdE          (rdE),
+        .result_srcE  (result_srcE),
+        .misprediction(misprediction),
+        .validE       (validE),
+        .forwardAE    (forwardAE),
+        .forwardBE    (forwardBE),
+        .flushE       (flushE),
+        .rdM          (rdM),
+        .reg_writeM   (reg_writeM),
+        .validM       (validM),
+        .rdW          (rdW),
+        .validW       (validW),
+        .reg_writeW   (reg_writeW)
     );
+
+    //Branch predictor
+    bpu #(
+        .DATA_WIDTH   (DATA_WIDTH),
+        .ADDR_WIDTH   (INSTR_ADDR_WIDTH),
+        .ADDR_PREFIX  (INSTR_ADDR_PREFIX),
+        .BTB_SET_WIDTH(BTB_SET_WIDTH),
+        .BTB_WAY_WIDTH(BTB_WAY_WIDTH),
+        .BHT_SET_WIDTH(BHT_SET_WIDTH),
+        .RAS_PTR_WIDTH(RAS_PTR_WIDTH)
+    ) u_bpu (
+        .clk         (clk),
+        .rst         (rst),
+        .fetch_en    (~stallF),
+        .pcF         (pcF),
+        .pred_takenF (pred_takenF),
+        .pred_targetF(pred_targetF),
+        .ras_ptrF    (ras_ptrF),
+        .up_en       (up_en),
+        .up_pc       (pcE),
+        .up_type     (up_type),
+        .up_taken    (up_taken),
+        .up_target   (up_target),
+        .mispredict  (mispredict),
+        .up_ras_ptr  (ras_ptrE)
+    );
+
 
 endmodule
