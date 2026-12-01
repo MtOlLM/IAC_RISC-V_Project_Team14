@@ -4,15 +4,16 @@ module control_unit (
     input  logic         funct7_5,
     input  logic         funct7_0,
     output logic         reg_write,
-    output logic         branch,       
-    output logic         jump,         // for jal or jalr
+    output logic         branch,
+    output logic         jump,       // for jal or jalr
+    output logic         jalr,
     output logic [  2:0] imm_src,
     output logic [  4:0] ALU_ctrl,
-    output logic [  2:1] ALU_src,      //[1] for op1 and [2] for op2
+    output logic [  2:1] ALU_src,    //[1] for op1 and [2] for op2
     output logic [  3:0] mem_write,
     output logic [  1:0] result_src
-);    
-    
+);
+
     typedef enum logic [2:0] {
         I_IMM,
         S_IMM,
@@ -56,22 +57,23 @@ module control_unit (
         result_src = ALU_OUT;
         branch = FALSE;
         jump = FALSE;
+        jalr = FALSE;
 
         case (opcode)
             OPTYPE_R: begin
                 reg_write = TRUE;
-                ALU_ctrl = {funct7_0, funct7_5, funct3};
+                ALU_ctrl  = {funct7_0, funct7_5, funct3};
             end
             OPTYPE_I: begin
                 reg_write  = TRUE;
                 ALU_src[2] = TRUE;
-                ALU_ctrl = {2'b00, funct3};
+                ALU_ctrl   = {2'b00, funct3};
                 // Only right shifts use instruction bit 30.
                 if (funct3 == 3'b101) ALU_ctrl[3] = funct7_5;
             end
             OPTYPE_S: begin
-                imm_src     = S_IMM;
-                ALU_src[2]  = TRUE;
+                imm_src    = S_IMM;
+                ALU_src[2] = TRUE;
                 case (funct3[13:12])
                     2'b00:   mem_write = 4'b0001;
                     2'b01:   mem_write = 4'b0011;
@@ -86,15 +88,15 @@ module control_unit (
                 ALU_src[2] = TRUE;
             end
             OPTYPE_I_L: begin
-                reg_write   = TRUE;
-                ALU_src[2]  = TRUE;
-                result_src  = MEM_OUT;
+                reg_write  = TRUE;
+                ALU_src[2] = TRUE;
+                result_src = MEM_OUT;
             end
             OPTYPE_AUIPC: begin
-                reg_write   = TRUE;
-                imm_src     = U_IMM;
-                ALU_src[1]  = TRUE;
-                ALU_src[2]  = TRUE;
+                reg_write  = TRUE;
+                imm_src    = U_IMM;
+                ALU_src[1] = TRUE;
+                ALU_src[2] = TRUE;
             end
             OPTYPE_LUI: begin
                 reg_write  = TRUE;
@@ -106,6 +108,7 @@ module control_unit (
                 reg_write  = TRUE;
                 ALU_src[2] = TRUE;
                 result_src = INC_PC;
+                jalr       = TRUE;
             end
             OPTYPE_JAL: begin
                 jump       = TRUE;
