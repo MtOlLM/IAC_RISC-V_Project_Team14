@@ -12,6 +12,7 @@ module branch_unit #(
     input  logic                      branchE,
     input  logic [    DATA_WIDTH-1:0] ALU_outE,
     input  logic [    DATA_WIDTH-1:0] pred_targetE,
+    input  logic [    DATA_WIDTH-1:0] pc_plus4E,
     input  logic                      pred_takenE,
     output logic                      up_en,
     output logic                      mispredict,
@@ -40,7 +41,7 @@ module branch_unit #(
 
     always_comb begin
         up_taken  = 1'b0;
-        up_target = 32'hBFC0_0000;
+        up_target = pc_plus4E;
 
         if (branchE) begin
             case (funct3E)
