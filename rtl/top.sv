@@ -321,7 +321,7 @@ module top #(
         .clk     (clk),
         .w_en    (mem_writeM & {4{validM}}),
         .funct3  (funct3M),
-        .data_in (forwardBE),
+        .data_in (forwardBM),
         .addr    (ALU_outM),
         .data_out(mem_outM)
     );
