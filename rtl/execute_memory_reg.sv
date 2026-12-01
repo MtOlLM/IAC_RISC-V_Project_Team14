@@ -6,7 +6,7 @@ module execute_memory_reg #(
     input logic rst,
 
     input logic [    DATA_WIDTH-1:0] ALU_outE,
-    input logic [    DATA_WIDTH-1:0] rd2E,
+    input logic [    DATA_WIDTH-1:0] forwardBE,
     input logic [    DATA_WIDTH-1:0] immE,
     input logic [    DATA_WIDTH-1:0] pc_plus4E,
     input logic [REG_ADDR_WIDTH-1:0] rdE,
@@ -17,7 +17,7 @@ module execute_memory_reg #(
     input logic                      validE,
 
     output logic [    DATA_WIDTH-1:0] ALU_outM,
-    output logic [    DATA_WIDTH-1:0] rd2M,
+    output logic [    DATA_WIDTH-1:0] forwardBM,
     output logic [    DATA_WIDTH-1:0] immM,
     output logic [    DATA_WIDTH-1:0] pc_plus4M,
     output logic [REG_ADDR_WIDTH-1:0] rdM,
@@ -30,7 +30,7 @@ module execute_memory_reg #(
     always_ff @(posedge clk)
         if (rst) begin
             ALU_outM <= '0;
-            rd2M <= '0;
+            forwardBM <= '0;
             immM <= '0;
             pc_plus4M <= '0;
             rdM <= '0;
@@ -41,7 +41,7 @@ module execute_memory_reg #(
             validM <= 1'b0;
         end else begin
             ALU_outM <= ALU_outE;
-            rd2M <= rd2E;
+            forwardBM <= forwardBE;
             immM <= immE;
             pc_plus4M <= pc_plus4E;
             rdM <= rdE;

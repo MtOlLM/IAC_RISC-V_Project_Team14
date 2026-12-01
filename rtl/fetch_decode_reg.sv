@@ -29,7 +29,7 @@ module fetch_decode_reg #(
             instrD       <= '0;  // opcode 0 -> control unit defaults -> acts as nop
             pcD          <= '0;
             pc_plus4D    <= '0;
-            pred_takenD  <= 1'0;
+            pred_takenD  <= 1'b0;
             pred_targetD <= '0;
             ras_ptrD     <= '0;
             validD       <= 1'b0;

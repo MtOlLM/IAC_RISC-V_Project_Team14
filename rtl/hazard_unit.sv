@@ -14,10 +14,10 @@ module hazard_unit #(
     input  logic [REG_ADDR_WIDTH-1:0] rs2E,
     input  logic [REG_ADDR_WIDTH-1:0] rdE,
     input  logic [               1:0] result_srcE,
-    input  logic                      misprediction,
+    input  logic                      mispredict,
     input  logic                      validE,
-    output logic [               1:0] forwardAE,
-    output logic [               1:0] forwardBE,
+    output logic [               1:0] forwardA_selE,
+    output logic [               1:0] forwardB_selE,
     output logic                      flushE,
     //Memory
     input  logic [REG_ADDR_WIDTH-1:0] rdM,
@@ -46,14 +46,14 @@ module hazard_unit #(
 
         //Forwarding
         //Op1
-        if (fwd_m && (rdM == rs1E)) forwardAE = RESULT_M;
-        else if (fwd_w && (rdW == rs1E)) forwardAE = RESULT_W;
-        else forwardAE = NO_FORWARD;
+        if (fwd_m && (rdM == rs1E)) forwardA_selE = RESULT_M;
+        else if (fwd_w && (rdW == rs1E)) forwardA_selE = RESULT_W;
+        else forwardA_selE = NO_FORWARD;
 
         //Op2
-        if (fwd_m && (rdM == rs2E)) forwardBE = RESULT_M;
-        else if (fwd_w && (rdW == rs2E)) forwardBE = RESULT_W;
-        else forwardBE = NO_FORWARD;
+        if (fwd_m && (rdM == rs2E)) forwardB_selE = RESULT_M;
+        else if (fwd_w && (rdW == rs2E)) forwardB_selE = RESULT_W;
+        else forwardB_selE = NO_FORWARD;
 
         //load stalls
         load_e = validE && (result_srcE == 2'b01) && (rdE != 5'b0);
@@ -63,7 +63,7 @@ module hazard_unit #(
         stallD  = lw_stall;
 
         //flushes
-        flushD  = misprediction; //all redirections are always not taken at this point
-        flushE  = lw_stall || misprediction;
+        flushD  = mispredict; //all redirections are always not taken at this point
+        flushE  = lw_stall || mispredict;
     end
 endmodule

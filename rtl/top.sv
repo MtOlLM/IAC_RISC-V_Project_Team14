@@ -34,7 +34,7 @@ module top #(
 
     // Execute
     logic [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE, pred_targetE, up_target;
-    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, pc_targetE, forwardA, forwardB;
+    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, pc_targetE, forwardAE, forwardBE;
     logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrE;
     logic [              2:0] funct3E;
@@ -42,12 +42,12 @@ module top #(
     logic [3:0] branch_ctrlE, mem_writeE;
     logic [4:0] ALU_ctrlE;
     logic [2:1] ALU_srcE;
-    logic [1:0] result_srcE, forwardAE, forwardBE;
+    logic [1:0] result_srcE, forwardA_selE, forwardB_selE;
     logic up_en, up_taken;
     logic [2:0] up_type;
 
     // Memory
-    logic [DATA_WIDTH-1:0] ALU_outM, rd2M, immM, pc_plus4M, mem_outM, resultM;
+    logic [DATA_WIDTH-1:0] ALU_outM, forwardBM, immM, pc_plus4M, mem_outM, resultM;
     logic [REG_ADDR_WIDTH-1:0] rdM;
     logic [               2:0] funct3M;
     logic validM, reg_writeM;
@@ -64,12 +64,12 @@ module top #(
     program_counter #(
         .DATA_WIDTH(DATA_WIDTH),
         .RESET_PC  (32'hBFC0_0000)
-    ) u_program_counter (
+    ) program_counter (
         .clk        (clk),
         .rst        (rst),
         .stallF     (stallF),
-        .pred_taken (pred_taken),
-        .pred_target(pred_target),
+        .pred_taken (pred_takenF),
+        .pred_target(pred_targetF),
         .mispredict (mispredict),
         .recovery_pc(up_target),
         .pc         (pcF),
@@ -210,7 +210,7 @@ module top #(
         .DATA_WIDTH(DATA_WIDTH)
     ) resultM_mux (
         .in0(ALU_outM),
-        .in1('0),   //load will never be forwarded as the result is not ready yet
+        .in1('0),           //load will never be forwarded as the result is not ready yet
         .in2(immM),
         .in3(pc_plus4M),
         .sel(result_srcM),
@@ -224,8 +224,8 @@ module top #(
         .in1(resultW),
         .in2(resultM),
         .in3('0),
-        .sel(forwardAE),
-        .out(forwardA)
+        .sel(forwardA_selE),
+        .out(forwardAE)
     );
 
     mux4 #(
@@ -235,20 +235,20 @@ module top #(
         .in1(resultW),
         .in2(resultM),
         .in3('0),
-        .sel(forwardBE),
-        .out(forwardB)
+        .sel(forwardB_selE),
+        .out(forwardBE)
     );
 
 
     mux ALU_op1_mux (
-        .in0(forwardA),
+        .in0(forwardAE),
         .in1(pcE),
         .sel(ALU_srcE[1]),
         .out(ALU_op1E)
     );
 
     mux ALU_op2_mux (
-        .in0(forwardB),
+        .in0(forwardBE),
         .in1(immE),
         .sel(ALU_srcE[2]),
         .out(ALU_op2E)
@@ -295,7 +295,7 @@ module top #(
         .clk        (clk),
         .rst        (rst),
         .ALU_outE   (ALU_outE),
-        .rd2E       (rd2E),
+        .forwardBE  (forwardBE),
         .immE       (immE),
         .pc_plus4E  (pc_plus4E),
         .rdE        (rdE),
@@ -305,7 +305,7 @@ module top #(
         .mem_writeE (mem_writeE),
         .validE     (validE),
         .ALU_outM   (ALU_outM),
-        .rd2M       (rd2M),
+        .forwardBM  (forwardBM),
         .immM       (immM),
         .pc_plus4M  (pc_plus4M),
         .rdM        (rdM),
@@ -321,7 +321,7 @@ module top #(
         .clk     (clk),
         .w_en    (mem_writeM & {4{validM}}),
         .funct3  (funct3M),
-        .data_in (rd2M),
+        .data_in (forwardBE),
         .addr    (ALU_outM),
         .data_out(mem_outM)
     );
@@ -375,10 +375,10 @@ module top #(
         .rs2E         (rs2E),
         .rdE          (rdE),
         .result_srcE  (result_srcE),
-        .misprediction(misprediction),
+        .mispredict   (mispredict),
         .validE       (validE),
-        .forwardAE    (forwardAE),
-        .forwardBE    (forwardBE),
+        .forwardA_selE(forwardA_selE),
+        .forwardB_selE(forwardB_selE),
         .flushE       (flushE),
         .rdM          (rdM),
         .reg_writeM   (reg_writeM),
