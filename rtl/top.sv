@@ -47,7 +47,7 @@ module top #(
     logic [2:0] up_type;
 
     // Memory
-    logic [DATA_WIDTH-1:0] ALU_outM, rd2M, immM, pc_plus4M, mem_outM;
+    logic [DATA_WIDTH-1:0] ALU_outM, rd2M, immM, pc_plus4M, mem_outM, resultM;
     logic [REG_ADDR_WIDTH-1:0] rdM;
     logic [               2:0] funct3M;
     logic validM, reg_writeM;
@@ -208,10 +208,21 @@ module top #(
     // Execute
     mux4 #(
         .DATA_WIDTH(DATA_WIDTH)
+    ) resultM_mux (
+        .in0(ALU_outM),
+        .in1('0),   //load will never be forwarded as the result is not ready yet
+        .in2(immM),
+        .in3(pc_plus4M),
+        .sel(result_srcM),
+        .out(resultM)
+    );
+
+    mux4 #(
+        .DATA_WIDTH(DATA_WIDTH)
     ) forwardA_mux (
         .in0(rd1E),
         .in1(resultW),
-        .in2(ALU_outM),
+        .in2(resultM),
         .in3('0),
         .sel(forwardAE),
         .out(forwardA)
@@ -222,7 +233,7 @@ module top #(
     ) forwardB_mux (
         .in0(rd2E),
         .in1(resultW),
-        .in2(ALU_outM),
+        .in2(resultM),
         .in3('0),
         .sel(forwardBE),
         .out(forwardB)

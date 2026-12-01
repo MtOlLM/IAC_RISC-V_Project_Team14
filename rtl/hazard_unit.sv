@@ -34,7 +34,7 @@ module hazard_unit #(
     typedef enum logic [1:0] {
         NO_FORWARD  = 2'b00,
         RESULT_W    = 2'b01,
-        ALURESULT_M = 2'b10
+        RESULT_M = 2'b10
     } forward_type;
 
     logic fwd_m, fwd_w;
@@ -46,12 +46,12 @@ module hazard_unit #(
 
         //Forwarding
         //Op1
-        if (fwd_m && (rdM == rs1E)) forwardAE = ALURESULT_M;
+        if (fwd_m && (rdM == rs1E)) forwardAE = RESULT_M;
         else if (fwd_w && (rdW == rs1E)) forwardAE = RESULT_W;
         else forwardAE = NO_FORWARD;
 
         //Op2
-        if (fwd_m && (rdM == rs2E)) forwardBE = ALURESULT_M;
+        if (fwd_m && (rdM == rs2E)) forwardBE = RESULT_M;
         else if (fwd_w && (rdW == rs2E)) forwardBE = RESULT_W;
         else forwardBE = NO_FORWARD;
 
