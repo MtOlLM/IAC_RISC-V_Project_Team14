@@ -1,23 +1,79 @@
-module branch_unit (
-    input  logic       validD,
-    input  logic       branch,
-    input  logic       jump,
-    input  logic [2:0] funct3,
-    input  logic [3:0] branch_ctrl,  // from the ALU
-    output logic       pc_src        // if 1 take pc_target
+module branch_unit #(
+    parameter DATA_WIDTH     = 32,
+    parameter REG_ADDR_WIDTH = 5
+) (
+    input  logic                      validE,
+    input  logic [               3:0] branch_ctrlE,
+    input  logic [               2:0] funct3E,
+    input  logic [REG_ADDR_WIDTH-1:0] rs1E,
+    input  logic [REG_ADDR_WIDTH-1:0] rdE,
+    input  logic                      jalrE,
+    input  logic                      jumpE,
+    input  logic                      branchE,
+    input  logic [    DATA_WIDTH-1:0] ALU_outE,
+    input  logic [    DATA_WIDTH-1:0] pred_targetE,
+    input  logic                      pred_takenE,
+    output logic                      up_en,
+    output logic                      mispredict,
+    output logic                      up_taken,
+    output logic [    DATA_WIDTH-1:0] up_target,
+    output logic [               2:0] up_type
 );
-    logic taken;
+    typedef enum logic [2:0] {
+        BEQ  = 3'b000,
+        BNE  = 3'b001,
+        BLT  = 3'b100,
+        BGE  = 3'b101,
+        BLTU = 3'b110,
+        BGEU = 3'b111
+    } branch_type;
+
+    typedef enum logic [2:0] {
+        BR_COND = 3'b000,
+        BR_JUMP = 3'b001,
+        BR_CALL = 3'b010,
+        BR_RET  = 3'b011,
+        BR_CORO = 3'b100
+    } redirection_type;
+
+    assign up_en = validE && (jumpE || branchE);
 
     always_comb begin
-        case (funct3)
-            3'b000:  taken = branch_ctrl[3];  // BEQ
-            3'b001:  taken = ~branch_ctrl[3];  // BNE
-            3'b100:  taken = branch_ctrl[1];  // BLT
-            3'b101:  taken = ~branch_ctrl[1];  // BGE
-            3'b110:  taken = branch_ctrl[0];  // BLTU
-            3'b111:  taken = ~branch_ctrl[0];  // BGEU
-            default: taken = 1'b0;
-        endcase
-        pc_src = (jump || (branch && taken)) && validD;
+        up_taken  = 1'b0;
+        up_target = 32'hBFC0_0000;
+
+        if (branchE) begin
+            case (funct3E)
+                BEQ:     up_taken = branch_ctrlE[3];
+                BNE:     up_taken = ~branch_ctrlE[3];
+                BLT:     up_taken = branch_ctrlE[1];
+                BGE:     up_taken = ~branch_ctrlE[1];
+                BLTU:    up_taken = branch_ctrlE[0];
+                BGEU:    up_taken = ~branch_ctrlE[0];
+                default: ;
+            endcase
+            up_target = ALU_outE;
+        end
+
+        if (jumpE) begin
+            up_taken  = 1'b1;
+            up_target = ALU_outE;
+        end
+
+        mispredict = validE && ((up_taken != pred_takenE) || (up_taken && up_target != pred_targetE));
+    end
+
+    //up_type
+    logic link_rs1, link_rd;
+
+    always_comb begin
+        link_rs1 = (rs1E == REG_ADDR_WIDTH'(1)) || (rs1E == REG_ADDR_WIDTH'(5));
+        link_rd  = (rdE == REG_ADDR_WIDTH'(1)) || (rdE == REG_ADDR_WIDTH'(5));
+
+        if (branchE) up_type = BR_COND;
+        else if (jalrE && link_rs1 && link_rd && rdE != rs1E) up_type = BR_CORO;
+        else if (link_rd) up_type = BR_CALL;
+        else if (jalrE && link_rs1) up_type = BR_RET;
+        else up_type = BR_JUMP;
     end
 endmodule
