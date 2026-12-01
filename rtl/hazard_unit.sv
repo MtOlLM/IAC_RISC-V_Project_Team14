@@ -14,7 +14,7 @@ module hazard_unit #(
     input  logic [REG_ADDR_WIDTH-1:0] rs2E,
     input  logic [REG_ADDR_WIDTH-1:0] rdE,
     input  logic [               1:0] result_srcE,
-    input  logic                      pc_srcE,
+    input  logic                      misprediction,
     input  logic                      validE,
     output logic [               1:0] forwardAE,
     output logic [               1:0] forwardBE,
@@ -39,7 +39,6 @@ module hazard_unit #(
 
     logic fwd_m, fwd_w;
     logic load_e, lw_stall;
-    logic redirection;
 
     always_comb begin
         fwd_m = validM && reg_writeM && (rdM != 5'b0);
@@ -57,15 +56,14 @@ module hazard_unit #(
         else forwardBE = NO_FORWARD;
 
         //load stalls
-        load_e = validE && (result_srcE == 2'b01) && (rdM != 5'b0);
+        load_e = validE && (result_srcE == 2'b01) && (rdE != 5'b0);
         lw_stall = load_e && validD && ((rdE == rs1D) || (rdE == rs2D));
 
         stallF  = lw_stall;
         stallD  = lw_stall;
 
         //flushes
-        redirection = validE && pc_srcE;
-        flushD  = redirection; //all redirections are always not taken at this point
-        flushE  = lw_stall || redirection;
+        flushD  = misprediction; //all redirections are always not taken at this point
+        flushE  = lw_stall || misprediction;
     end
 endmodule
