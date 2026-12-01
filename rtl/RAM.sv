@@ -9,7 +9,7 @@ module RAM #(
 );
     logic [7 : 0] ram_array[2**ADDR_WIDTH-1 : 0];
 
-    initial $readmemh("sine.mem", ram_array);
+    initial $readmemh("data.hex", ram_array, 32'h10000);
 
     logic [ADDR_WIDTH-1 : 0] addr_low;
     assign addr_low = addr[ADDR_WIDTH-1 : 0];

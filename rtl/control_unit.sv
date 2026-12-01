@@ -66,7 +66,7 @@ module control_unit (
                 ALU_src[2] = TRUE;
                 ALU_ctrl = {1'b0, funct3};
                 // Only right shifts use instruction bit 30.
-                if (funct3 == 3'b101) ALU_control[3] = funct7_5;
+                if (funct3 == 3'b101) ALU_ctrl[3] = funct7_5;
             end
             OPTYPE_S: begin
                 imm_src     = S_IMM;

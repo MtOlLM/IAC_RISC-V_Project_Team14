@@ -2,9 +2,9 @@ module top #(
     parameter DATA_WIDTH     = 32,
     parameter REG_ADDR_WIDTH = 5
 ) (
-    input  logic                    clk,
-    input  logic                    rst,
-    output logic [DATA_WIDTH-1 : 0] a0
+    input  logic                  clk,
+    input  logic                  rst,
+    output logic [DATA_WIDTH-1:0] a0
 );
     // F, D, E, M and W denote fetch, decode, execute, memory and writeback.
     // A cleared valid bit marks a bubble.
@@ -13,42 +13,46 @@ module top #(
     logic [DATA_WIDTH-1:0] pcF, pc_plus4F, instrF;
 
     // Decode
-    logic [DATA_WIDTH-1:0] instrD, pcD, pc_plus4D, rd1D, rd2D, immD;
-    logic validD, reg_writeD, branchD, jumpD, jalrD;
-    logic [2:0] imm_srcD;
-    logic [REG_ADDR_WIDTH-1:0] ALU_ctrlD, mem_writeD, rs1D, rs2D, rdD;
-    logic [2:1] ALU_srcD;
-    logic [1:0] result_srcD;
-    logic [2:0] funct3D;
+    logic     [DATA_WIDTH-1:0] instrD, pcD, pc_plus4D, rd1D, rd2D, immD;
+    logic                      validD, reg_writeD, branchD, jumpD, jalrD;
+    logic                [2:0] imm_srcD;
+    logic                [3:0] ALU_ctrlD, mem_writeD;
+    logic [REG_ADDR_WIDTH-1:0] rs1D, rs2D, rdD;
+    logic                [2:1] ALU_srcD;
+    logic                [1:0] result_srcD;
+    logic                [2:0] funct3D;
 
     // Execute
-    logic [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE;
-    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, pc_targetE;
+    logic     [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE;
+    logic     [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, pc_targetE;
     logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
-    logic [2:0] funct3E;
-    logic validE, reg_writeE, branchE, jumpE, jalrE, pc_srcE;
-    logic [3:0] ALU_ctrlE, branch_ctrlE, mem_writeE;
-    logic [2:1] ALU_srcE;
-    logic [1:0] result_srcE;
+    logic                [2:0] funct3E;
+    logic                      validE, reg_writeE, branchE, jumpE, jalrE, pc_srcE;
+    logic                [3:0] ALU_ctrlE, branch_ctrlE, mem_writeE;
+    logic                [2:1] ALU_srcE;
+    logic                [1:0] result_srcE;
 
     // Memory
-    logic [DATA_WIDTH-1:0] ALU_outM, rd2M, immM, pc_plus4M, mem_outM;
+    logic     [DATA_WIDTH-1:0] ALU_outM, rd2M, immM, pc_plus4M, mem_outM;
     logic [REG_ADDR_WIDTH-1:0] rdM;
-    logic [               2:0] funct3M;
-    logic validM, reg_writeM;
-    logic [3:0] mem_writeM, store_enM;
-    logic [1:0] result_srcM;
+    logic                [2:0] funct3M;
+    logic                      validM, reg_writeM;
+    logic                [3:0] mem_writeM, store_enM;
+    logic                [1:0] result_srcM;
 
     // Writeback
-    logic [DATA_WIDTH-1:0] ALU_outW, mem_outW, immW, pc_plus4W, resultW;
+    logic     [DATA_WIDTH-1:0] ALU_outW, mem_outW, immW, pc_plus4W, resultW;
     logic [REG_ADDR_WIDTH-1:0] rdW;
-    logic validW, reg_writeW;
-    logic [1:0] result_srcW;
+    logic                      validW, reg_writeW;
+    logic                [1:0] result_srcW;
 
     // Hazard Unit
-    logic stallF, stallD, flushD, flushE;
-    logic [1:0] forwardAE, forwardBE;
+    logic                  stallF, stallD, flushD, flushE;
+    logic            [1:0] forwardAE, forwardBE;
     logic [DATA_WIDTH-1:0] forwardA, forwardB;
+
+    assign jalrD = (instrD[6:0] == 7'b1100111);
+    assign pc_targetE = jalrE ? (ALU_outE & ~32'b1) : (pcE + immE);
 
     // Fetch
     program_counter #(
@@ -89,9 +93,9 @@ module top #(
     // Decode
     always_comb begin
         funct3D = instrD[14:12];
-        rs1D = instrD[19:15];
-        rs2D = instrD[24:20];
-        rdD = instrD[11:7];
+        rs1D    = instrD[19:15];
+        rs2D    = instrD[24:20];
+        rdD     = instrD[11:7];
     end
 
     control_unit control_unit (
@@ -171,7 +175,9 @@ module top #(
         .mem_writeE (mem_writeE),
         .ALU_ctrlE  (ALU_ctrlE),
         .ALU_srcE   (ALU_srcE),
-        .validE     (validE)
+        .validE     (validE),
+        .jalrD      (jalrD),
+        .jalrE      (jalrE)
     );
 
     // Execute
@@ -237,7 +243,7 @@ module top #(
         .clk        (clk),
         .rst        (rst),
         .ALU_outE   (ALU_outE),
-        .rd2E       (rd2E),
+        .rd2E       (forwardB),
         .immE       (immE),
         .pc_plus4E  (pc_plus4E),
         .rdE        (rdE),
