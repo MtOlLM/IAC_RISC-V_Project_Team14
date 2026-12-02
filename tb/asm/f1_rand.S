@@ -1,9 +1,11 @@
 .text
 .globl main
 
-.equ DELAY_TIME, 100
-.equ UPPER_SEED, 0x654
-.equ LOWER_SEED, 0x321
+// 33 is the value gives roughly 1s delay in Martin's laptop
+// M1 Pro MacBook Pro, macOS Golden Gate 27.2.1
+.equ DELAY_TIME, 33
+.equ MIN_OFF_TIME, 17
+.equ SEED, 0x87654321
 
 # a0: output, a1: delay count
 # s0: random seed
@@ -11,8 +13,7 @@
 
 main: 
     addi a0, zero, 0x0
-    lui  s0, UPPER_SEED
-    addi s0, s0, LOWER_SEED
+    li   s0, SEED
 
 mloop:
     addi a1, zero, DELAY_TIME
@@ -33,8 +34,8 @@ iloop:
 
 all_on:
     jal  ra, rand
-    andi a1, s0, 0x3FF   # keep the lower 10 bits
-    addi a1, a1, 0x100  # add a min
+    andi a1, s0, 0x7F   # keep the lower 7 bits, [0,127]
+    addi a1, a1, MIN_OFF_TIME  # add a min
     jal  ra, delay
     addi a0, zero, 0x0
     jal  zero, mloop
