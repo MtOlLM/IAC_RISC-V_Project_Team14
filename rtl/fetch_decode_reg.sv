@@ -5,7 +5,7 @@ module fetch_decode_reg #(
     input  logic                     clk,
     input  logic                     rst,
     //hazards
-    input  logic                     stallF,
+    input  logic                     stallD,
     input  logic                     flushD,
     //pc+instr
     input  logic [   DATA_WIDTH-1:0] instrF,
@@ -33,7 +33,7 @@ module fetch_decode_reg #(
             pred_targetD <= '0;
             ras_ptrD     <= '0;
             validD       <= 1'b0;
-        end else if (!stallF) begin
+        end else if (!stallD) begin
             instrD       <= instrF;
             pcD          <= pcF;
             pc_plus4D    <= pc_plus4F;

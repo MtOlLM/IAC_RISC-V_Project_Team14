@@ -2,7 +2,7 @@ module top #(
     parameter DATA_WIDTH = 32,
     parameter REG_ADDR_WIDTH = 5,
     parameter INSTR_ADDR_WIDTH = 12,  //width of bits in address used for instruction memory, including the byte offset
-    parameter logic [DATA_WIDTH-INSTR_ADDR_WIDTH-1:0] INSTR_ADDR_PREFIX = 20'hBFC0_0,
+    parameter logic [DATA_WIDTH-INSTR_ADDR_WIDTH-1:0] INSTR_ADDR_PREFIX = {12'hBFC,{(DATA_WIDTH-INSTR_ADDR_WIDTH-12){1'b0}}},
     parameter BTB_SET_WIDTH = 6,
     parameter BTB_WAY_WIDTH = 1,
     parameter BHT_SET_WIDTH = 8,
@@ -34,7 +34,7 @@ module top #(
 
     // Execute
     logic [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE, pred_targetE, up_target;
-    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, pc_targetE, forwardAE, forwardBE;
+    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, forwardAE, forwardBE;
     logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrE;
     logic [              2:0] funct3E;
@@ -51,7 +51,7 @@ module top #(
     logic [REG_ADDR_WIDTH-1:0] rdM;
     logic [               2:0] funct3M;
     logic validM, reg_writeM;
-    logic [3:0] mem_writeM, store_enM;
+    logic [3:0] mem_writeM;
     logic [1:0] result_srcM;
 
     // Writeback
@@ -76,7 +76,9 @@ module top #(
         .inc_pc     (pc_plus4F)
     );
 
-    ROM instr_mem (
+    ROM #(
+        .ADDR_WIDTH(INSTR_ADDR_WIDTH)
+    ) instr_mem (
         .addr(pcF),
         .data(instrF)
     );
@@ -88,7 +90,7 @@ module top #(
     ) fetch_decode_reg (
         .clk         (clk),
         .rst         (rst),
-        .stallF      (stallF),
+        .stallF      (stallD),
         .flushD      (flushD),
         .instrF      (instrF),
         .pcF         (pcF),
@@ -129,7 +131,9 @@ module top #(
         .result_src(result_srcD)
     );
 
-    sign_ext sign_ext (
+    sign_ext #(
+        .OUTPUT_WIDTH(DATA_WIDTH)
+    ) sign_ext (
         .imm_src(imm_srcD),
         .in     (instrD[31:7]),
         .out    (immD)
