@@ -90,7 +90,7 @@ module top #(
     ) fetch_decode_reg (
         .clk         (clk),
         .rst         (rst),
-        .stallF      (stallD),
+        .stallD      (stallD),
         .flushD      (flushD),
         .instrF      (instrF),
         .pcF         (pcF),

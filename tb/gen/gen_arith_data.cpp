@@ -10,7 +10,7 @@
 
 using u32 = uint32_t;
 
-static const int MAX_PAIRS = 2048; // 2^17 / 32 / 2 = 2048
+static const int MAX_PAIRS = 16383; // (2^17 - 4) / 8: 128 KB of RAM, minus the N word
 
 // Values that hit sign, overflow, divide-by-zero and shift-amount corner cases.
 static const u32 EDGES[] = {0x00000000, 0x00000001, 0xFFFFFFFF, 0x80000000, 0x7FFFFFFF,
