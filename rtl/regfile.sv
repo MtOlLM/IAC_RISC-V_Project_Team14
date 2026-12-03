@@ -12,10 +12,11 @@ module regfile #(
 
     logic [DATA_WIDTH-1:0] register_file[(2**ADDRESS_WIDTH)-1:0];
 
-    always_ff @(posedge clk) begin
-        if (rst) begin
+    always_ff @(negedge clk) begin
+        if (rst)
             for (int i = 0; i < (2 ** ADDRESS_WIDTH); i++) register_file[i] <= 32'b0;
-        end
+        else if (WE3 && (AD3 != '0))
+            register_file[AD3] <= WD3;
     end
 
     always_ff @(negedge clk) if (WE3 && (AD3 != '0)) register_file[AD3] <= WD3;
