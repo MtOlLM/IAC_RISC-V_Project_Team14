@@ -4,6 +4,7 @@ module memory_writeback_reg #(
 ) (
     input logic clk,
     input logic rst,
+    input logic stallW,  // 1 = hold
 
     input logic [    DATA_WIDTH-1:0] ALU_outM,
     input logic [    DATA_WIDTH-1:0] mem_outM,
@@ -33,7 +34,7 @@ module memory_writeback_reg #(
             reg_writeW <= 1'b0;
             result_srcW <= '0;
             validW <= 1'b0;
-        end else begin
+        end else if (!stallW) begin
             ALU_outW <= ALU_outM;
             mem_outW <= mem_outM;
             immW <= immM;

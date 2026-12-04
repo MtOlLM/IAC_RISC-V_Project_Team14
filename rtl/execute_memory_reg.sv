@@ -4,6 +4,7 @@ module execute_memory_reg #(
 ) (
     input logic clk,
     input logic rst,
+    input logic stallM,  // 1 = hold
 
     input logic [    DATA_WIDTH-1:0] ALU_outE,
     input logic [    DATA_WIDTH-1:0] forwardBE,
@@ -39,7 +40,7 @@ module execute_memory_reg #(
             result_srcM <= '0;
             mem_writeM <= '0;
             validM <= 1'b0;
-        end else begin
+        end else if (!stallM) begin
             ALU_outM <= ALU_outE;
             forwardBM <= forwardBE;
             immM <= immE;

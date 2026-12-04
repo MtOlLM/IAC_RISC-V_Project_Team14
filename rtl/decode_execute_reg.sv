@@ -6,6 +6,7 @@ module decode_execute_reg #(
     input  logic                      clk,
     input  logic                      rst,
     input  logic                      flushE,        // 1 = flush: bubble
+    input  logic                      stallE,        // 1 = hold
     // data
     input  logic [    DATA_WIDTH-1:0] rd1D,
     input  logic [    DATA_WIDTH-1:0] rd2D,
@@ -76,7 +77,7 @@ module decode_execute_reg #(
             pred_targetE <= '0;
             ras_ptrE <= '0;
             validE <= 1'b0;
-        end else begin
+        end else if (!stallE) begin
             rd1E <= rd1D;
             rd2E <= rd2D;
             pcE <= pcD;
