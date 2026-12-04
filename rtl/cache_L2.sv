@@ -6,7 +6,7 @@ module cache_L2 #(
     parameter DATA_WIDTH     = 32,
     parameter BLOCK_SIZE     = 8,      // words per block, >= the biggest L1 blocks so no access across blocks
     parameter L1D_BLOCK_SIZE = 4,
-    parameter CAPACITY       = 16384,  // in bytes, 16kB
+    parameter CAPACITY       = 4096,  // in bytes, 16kB
     parameter WAYS           = 8
 ) (
     input  logic                                 clk,

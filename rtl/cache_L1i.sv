@@ -2,7 +2,7 @@ module cache_L1i #(
     parameter ADDR_WIDTH = 32,
     parameter DATA_WIDTH = 32,
     parameter BLOCK_SIZE = 8,     // words per block
-    parameter CAPACITY   = 4096,  // in bytes
+    parameter CAPACITY   = 512,  // in bytes
     parameter WAYS       = 2
 ) (
     input  logic                             clk,
