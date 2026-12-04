@@ -18,14 +18,14 @@ module L1_ctrl #(
     // L1i, read only
     input  logic                                    l1i_req,
     input  logic [                  ADDR_WIDTH-1:0] l1i_addr,
-    output logic [   DATA_WIDTH*L1I_BLOCK_SIZE-1:0] l1i_data_in,
+    output logic [   DATA_WIDTH*L1I_BLOCK_SIZE-1:0] l1i_data_out,
     output logic                                    l1i_ready,
     // L2
     output logic                                    l2_req,
     output logic                                    l2_we,
     output logic [                  ADDR_WIDTH-1:0] l2_addr,
     output logic [    DATA_WIDTH*L2_BLOCK_SIZE-1:0] l2_data_out,
-    output logic [L2_BLOCK_SIZE/L1D_BLOCK_SIZE-1:0] l2_wen_bit,
+    output logic [L2_BLOCK_SIZE/L1D_BLOCK_SIZE-1:0] l2_we_bit,
     input  logic [    DATA_WIDTH*L2_BLOCK_SIZE-1:0] l2_data_in,
     input  logic                                    l2_ready
 );
@@ -58,8 +58,9 @@ module L1_ctrl #(
         l2_addr     = req_d ? l1d_addr : l1i_addr;
 
         l2_we       = req_d && l1d_we;  // only L1d writes
-        l2_data_out = {L1D_PARTS{l1d_data_out}};
-        l2_wen_bit  = part_d;
+        l2_data_out = {L1D_PARTS{l1d_data_in}};
+        l2_we_bit         = '0;
+        l2_we_bit[part_d] = 1'b1;  // one bit per L1d block in the L2 block
 
         l1d_data_out = l2_data_in[L1D_BITS*part_d+:L1D_BITS];
         l1i_data_out = l2_data_in[L1I_BITS*part_i+:L1I_BITS];
