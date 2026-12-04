@@ -7,6 +7,7 @@ module control_unit (
     output logic         branch,
     output logic         jump,       // for jal or jalr
     output logic         jalr,
+    output logic         load,
     output logic [  2:0] imm_src,
     output logic [  4:0] ALU_ctrl,
     output logic [  2:1] ALU_src,    //[1] for op1 and [2] for op2
@@ -58,6 +59,7 @@ module control_unit (
         branch = FALSE;
         jump = FALSE;
         jalr = FALSE;
+        load = FALSE;
 
         case (opcode)
             OPTYPE_R: begin
@@ -83,12 +85,13 @@ module control_unit (
             end
             OPTYPE_B: begin
                 imm_src = B_IMM;
-                branch  = TRUE;     // taken/not-taken is decided in branch_unit
+                branch  = TRUE;  // taken/not-taken is decided in branch_unit
             end
             OPTYPE_I_L: begin
                 reg_write  = TRUE;
                 ALU_src[2] = TRUE;
                 result_src = MEM_OUT;
+                load = TRUE;
             end
             OPTYPE_AUIPC: begin
                 reg_write  = TRUE;
