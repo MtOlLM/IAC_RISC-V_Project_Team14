@@ -57,7 +57,10 @@ module alu_i #(
         OR   = 4'b0_110,
         AND  = 4'b0_111,
         SUB  = 4'b1_000,
-        SRA  = 4'b1_101
+        SH1A = 4'b1_010,
+        SH2A = 4'b1_100,
+        SRA  = 4'b1_101,
+        SH3A = 4'b1_110
     } alu_opc;
 
     always_comb
@@ -72,6 +75,9 @@ module alu_i #(
             AND:     i_out = ALUOp1 & ALUOp2;
             SUB:     i_out = ALUOp1 - ALUOp2;
             SRA:     i_out = $signed(ALUOp1) >>> (ALUOp2[4:0]);
+            SH1A:    i_out = (ALUOp1 << 1) + ALUOp2;
+            SH2A:    i_out = (ALUOp1 << 2) + ALUOp2;
+            SH3A:    i_out = (ALUOp1 << 3) + ALUOp2;
             default: i_out = {(DATA_WIDTH) {1'b0}};
         endcase
 

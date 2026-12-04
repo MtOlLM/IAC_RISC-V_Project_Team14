@@ -119,6 +119,7 @@ module top #(
         .opcode    (instrD[6:0]),
         .funct3    (instrD[14:12]),
         .funct7_5  (instrD[30]),
+        .funct7_4  (instrD[29]),
         .funct7_0  (instrD[25]),
         .reg_write (reg_writeD),
         .branch    (branchD),

@@ -2,6 +2,7 @@ module control_unit (
     input  logic [  6:0] opcode,
     input  logic [14:12] funct3,
     input  logic         funct7_5,
+    input  logic         funct7_4,
     input  logic         funct7_0,
     output logic         reg_write,
     output logic         branch,
@@ -62,12 +63,16 @@ module control_unit (
         case (opcode)
             OPTYPE_R: begin
                 reg_write = TRUE;
-                ALU_ctrl  = {funct7_0, funct7_5, funct3};
+                if (funct7_4 == 1) begin
+                    ALU_ctrl = {funct7_0, funct7_4, funct3};
+                end else begin
+                    ALU_ctrl = {funct7_0, funct7_5, funct3};
+                end
             end
             OPTYPE_I: begin
                 reg_write  = TRUE;
                 ALU_src[2] = TRUE;
-                ALU_ctrl   = {2'b00, funct3};
+                ALU_ctrl   = {3'b000, funct3};
                 // Only right shifts use instruction bit 30.
                 if (funct3 == 3'b101) ALU_ctrl[3] = funct7_5;
             end
