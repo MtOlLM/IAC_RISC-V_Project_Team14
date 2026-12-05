@@ -1,16 +1,33 @@
 module top #(
     parameter DATA_WIDTH = 32,
+    parameter ADDR_WIDTH = 32,
     parameter REG_ADDR_WIDTH = 5,
     parameter INSTR_ADDR_WIDTH = 12,  //width of bits in address used for instruction memory, including the byte offset
-    parameter logic [DATA_WIDTH-INSTR_ADDR_WIDTH-1:0] INSTR_ADDR_PREFIX = {12'hBFC,{(DATA_WIDTH-INSTR_ADDR_WIDTH-12){1'b0}}},
+    parameter logic [DATA_WIDTH-INSTR_ADDR_WIDTH-1:0] INSTR_ADDR_PREFIX = {
+        12'hBFC, {(DATA_WIDTH - INSTR_ADDR_WIDTH - 12) {1'b0}}
+    },
     parameter BTB_SET_WIDTH = 6,
     parameter BTB_WAY_WIDTH = 1,
     parameter BHT_SET_WIDTH = 8,
-    parameter RAS_PTR_WIDTH = 4
+    parameter RAS_PTR_WIDTH = 4,
+    parameter L1I_CAPACITY = 512,
+    parameter L1I_WAYS = 2,
+    parameter L1I_BLOCK_SIZE = 8,  // words per block
+    parameter L1D_CAPACITY = 1024,
+    parameter L1D_WAYS = 2,
+    parameter L1D_BLOCK_SIZE = 4,  // words per block
+    parameter L2_CAPACITY = 4096,
+    parameter L2_WAYS = 8,
+    parameter L2_BLOCK_SIZE = 8,  // must be >= both L1 block sizes
+    parameter MEM_LATENCY = 10,  // main memory miss penalty in cycles
+    parameter PROGRAM_FILE = "program.hex",
+    parameter DATA_FILE = "arith_data.mem"
 ) (
     input  logic                    clk,
     input  logic                    rst,
-    output logic [DATA_WIDTH-1 : 0] a0
+    output logic [DATA_WIDTH-1 : 0] a0,
+    output logic                    l1i_misaligned,
+    output logic                    l1d_misaligned
 );
     // F, D, E, M and W denote fetch, decode, execute, memory and writeback.
     // A cleared valid bit marks a bubble.
@@ -19,10 +36,11 @@ module top #(
     logic [DATA_WIDTH-1:0] pcF, pc_plus4F, instrF, pred_targetF;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrF;
     logic pred_takenF, stallF;
+    logic l1i_miss;
 
     // Decode
     logic [DATA_WIDTH-1:0] instrD, pcD, pc_plus4D, rd1D, rd2D, immD, pred_targetD;
-    logic validD, reg_writeD, branchD, jumpD, jalrD, stallD, flushD, pred_takenD;
+    logic validD, reg_writeD, branchD, jumpD, jalrD, loadD, stallD, flushD, pred_takenD;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrD;
     logic [              2:0] imm_srcD;
     logic [REG_ADDR_WIDTH-1:0] rs1D, rs2D, rdD;
@@ -38,7 +56,7 @@ module top #(
     logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrE;
     logic [              2:0] funct3E;
-    logic validE, reg_writeE, branchE, jumpE, jalrE, flushE, pred_takenE, mispredict;
+    logic validE, reg_writeE, branchE, jumpE, jalrE, loadE, flushE, stallE, pred_takenE, mispredict;
     logic [3:0] branch_ctrlE, mem_writeE;
     logic [4:0] ALU_ctrlE;
     logic [2:1] ALU_srcE;
@@ -50,14 +68,18 @@ module top #(
     logic [DATA_WIDTH-1:0] ALU_outM, forwardBM, immM, pc_plus4M, mem_outM, resultM;
     logic [REG_ADDR_WIDTH-1:0] rdM;
     logic [               2:0] funct3M;
-    logic validM, reg_writeM;
+    logic validM, reg_writeM, stallM, loadM;
+    logic       l1d_miss;
     logic [3:0] mem_writeM;
     logic [1:0] result_srcM;
 
     // Writeback
     logic [DATA_WIDTH-1:0] ALU_outW, mem_outW, immW, pc_plus4W, resultW;
     logic [REG_ADDR_WIDTH-1:0] rdW;
-    logic validW, reg_writeW;
+    logic validW, reg_writeW, stallW;
+
+    // Caches
+    logic       freeze  /*verilator public_flat_rd*/;  // public so the testbenches can read it
     logic [1:0] result_srcW;
 
     // Fetch
@@ -74,13 +96,6 @@ module top #(
         .recovery_pc(up_target),
         .pc         (pcF),
         .inc_pc     (pc_plus4F)
-    );
-
-    ROM #(
-        .ADDR_WIDTH(INSTR_ADDR_WIDTH)
-    ) instr_mem (
-        .addr(pcF),
-        .data(instrF)
     );
 
     // Fetch/decode registers
@@ -124,6 +139,7 @@ module top #(
         .branch    (branchD),
         .jump      (jumpD),
         .jalr      (jalrD),
+        .load      (loadD),
         .imm_src   (imm_srcD),
         .ALU_ctrl  (ALU_ctrlD),
         .ALU_src   (ALU_srcD),
@@ -164,6 +180,7 @@ module top #(
         .clk         (clk),
         .rst         (rst),
         .flushE      (flushE),
+        .stallE      (stallE),
         .rd1D        (rd1D),
         .rd2D        (rd2D),
         .pcD         (pcD),
@@ -186,6 +203,7 @@ module top #(
         .branchD     (branchD),
         .jumpD       (jumpD),
         .jalrD       (jalrD),
+        .loadD       (loadD),
         .result_srcD (result_srcD),
         .mem_writeD  (mem_writeD),
         .ALU_ctrlD   (ALU_ctrlD),
@@ -194,6 +212,7 @@ module top #(
         .branchE     (branchE),
         .jumpE       (jumpE),
         .jalrE       (jalrE),
+        .loadE       (loadE),
         .result_srcE (result_srcE),
         .mem_writeE  (mem_writeE),
         .ALU_ctrlE   (ALU_ctrlE),
@@ -283,6 +302,7 @@ module top #(
         .pred_targetE(pred_targetE),
         .pc_plus4E   (pc_plus4E),
         .pred_takenE (pred_takenE),
+        .freeze      (freeze),
         .up_en       (up_en),
         .mispredict  (mispredict),
         .up_taken    (up_taken),
@@ -298,6 +318,7 @@ module top #(
     ) execute_memory_reg (
         .clk        (clk),
         .rst        (rst),
+        .stallM     (stallM),
         .ALU_outE   (ALU_outE),
         .forwardBE  (forwardBE),
         .immE       (immE),
@@ -305,6 +326,7 @@ module top #(
         .rdE        (rdE),
         .funct3E    (funct3E),
         .reg_writeE (reg_writeE),
+        .loadE      (loadE),
         .result_srcE(result_srcE),
         .mem_writeE (mem_writeE),
         .validE     (validE),
@@ -315,19 +337,44 @@ module top #(
         .rdM        (rdM),
         .funct3M    (funct3M),
         .reg_writeM (reg_writeM),
+        .loadM      (loadM),
         .result_srcM(result_srcM),
         .mem_writeM (mem_writeM),
         .validM     (validM)
     );
 
-    // Memory
-    mcu MCU (
-        .clk     (clk),
-        .w_en    (mem_writeM & {4{validM}}),
-        .funct3  (funct3M),
-        .data_in (forwardBM),
-        .addr    (ALU_outM),
-        .data_out(mem_outM)
+    // Memory: L1i + L1d -> L2 -> main memory    
+    memory #(
+        .ADDR_WIDTH    (ADDR_WIDTH),
+        .DATA_WIDTH    (DATA_WIDTH),
+        .L1I_CAPACITY  (L1I_CAPACITY),
+        .L1I_WAYS      (L1I_WAYS),
+        .L1I_BLOCK_SIZE(L1I_BLOCK_SIZE),
+        .L1D_CAPACITY  (L1D_CAPACITY),
+        .L1D_WAYS      (L1D_WAYS),
+        .L1D_BLOCK_SIZE(L1D_BLOCK_SIZE),
+        .L2_CAPACITY   (L2_CAPACITY),
+        .L2_WAYS       (L2_WAYS),
+        .L2_BLOCK_SIZE (L2_BLOCK_SIZE),
+        .MEM_LATENCY   (MEM_LATENCY),
+        .PROGRAM_FILE  (PROGRAM_FILE),
+        .DATA_FILE     (DATA_FILE)
+    ) mem (
+        .clk           (clk),
+        .rst           (rst),
+        .pc            (pcF),
+        .fetch         (~rst),
+        .instr         (instrF),
+        .l1i_miss      (l1i_miss),
+        .l1i_misaligned(l1i_misaligned),
+        .funct3        (funct3M),
+        .data_addr     (ALU_outM),
+        .data_in       (forwardBM),
+        .load          (loadM),
+        .w_en          (mem_writeM & {4{validM}}),
+        .data_out      (mem_outM),
+        .l1d_miss      (l1d_miss),
+        .l1d_misaligned(l1d_misaligned)
     );
 
     // Memory/writeback registers
@@ -337,6 +384,7 @@ module top #(
     ) memory_writeback_reg (
         .clk        (clk),
         .rst        (rst),
+        .stallW     (stallW),
         .ALU_outM   (ALU_outM),
         .mem_outM   (mem_outM),
         .immM       (immM),
@@ -369,6 +417,9 @@ module top #(
     hazard_unit #(
         .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
     ) u_hazard_unit (
+        .l1i_miss     (l1i_miss),
+        .l1d_miss     (l1d_miss),
+        .freeze       (freeze),
         .stallF       (stallF),
         .rs1D         (rs1D),
         .rs2D         (rs2D),
@@ -384,12 +435,15 @@ module top #(
         .forwardA_selE(forwardA_selE),
         .forwardB_selE(forwardB_selE),
         .flushE       (flushE),
+        .stallE       (stallE),
+        .stallM       (stallM),
         .rdM          (rdM),
         .reg_writeM   (reg_writeM),
         .validM       (validM),
         .rdW          (rdW),
         .validW       (validW),
-        .reg_writeW   (reg_writeW)
+        .reg_writeW   (reg_writeW),
+        .stallW       (stallW)
     );
 
     //Branch predictor

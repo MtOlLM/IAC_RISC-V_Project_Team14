@@ -130,7 +130,8 @@ TEST_F(ArithTestbench, RandomOperands)
 
         runSimulation(1);
         const auto *root = top->rootp;
-        if (!(root->top__DOT__reg_writeW && root->top__DOT__validW && root->top__DOT__rdW == 10))
+        // a frozen W stage holds its write
+        if (!(root->top__DOT__reg_writeW && root->top__DOT__validW && root->top__DOT__rdW == 10 && !root->top__DOT__freeze))
         {
             if (++idle > MAX_IDLE_CYCLES)
                 FAIL() << "no write to a0 for " << MAX_IDLE_CYCLES << " cycles, waiting for pair "
