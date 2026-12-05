@@ -10,14 +10,23 @@ project="$work/project"
 mkdir -p "$work/run"
 cp "$project/tb/sine.mem" "$work/run/sine.mem"
 
+# Homebrew (Apple Silicon) installs gtest outside the default search paths
+# copy and pate from doit.sh
+extra_cflags="-std=c++17"
+extra_ldflags=""
+if [ -d /opt/homebrew/include/gtest ]; then
+    extra_cflags="-I/opt/homebrew/include -std=c++17"
+    extra_ldflags="-L/opt/homebrew/lib"
+fi
+
 build() {
     local module="$1" source="$2" name="$3"
     verilator -Wall -Wno-fatal --trace --cc \
         "$project/rtl/$module.sv" --top-module "$module" \
         -y "$project/rtl" --exe "$project/tb/tests/$source" \
         --prefix Vdut --Mdir "$work/$name" \
-        -CFLAGS "-std=c++17" \
-        -LDFLAGS "-lgtest -lgtest_main -lpthread" \
+        -CFLAGS "$extra_cflags" \
+        -LDFLAGS "$extra_ldflags -lgtest -lgtest_main -lpthread" \
         --build -j 2 -o Vtest > "$work/$name-build.log" 2>&1 \
         || { cat "$work/$name-build.log"; return 1; }
 }
@@ -38,7 +47,7 @@ od -v -An -t x1 "$work/atomic.bin" > "$work/run/program.hex"
 build atomic_unit atomic_unit_tb.cpp unit
 (cd "$work/run" && "$work/unit/Vtest")
 
-build top atomic_cpu_tb.cpp cpu
+build top top-atomic_cpu_tb.cpp cpu
 (cd "$work/run" && "$work/cpu/Vtest")
 
 echo "Build logs and waveforms: $work"
