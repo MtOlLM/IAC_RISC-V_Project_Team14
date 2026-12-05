@@ -31,6 +31,7 @@ module decode_execute_reg #(
     input  logic                      branchD,
     input  logic                      jumpD,
     input  logic                      jalrD,
+    input  logic                      loadD,
     input  logic [               1:0] result_srcD,
     input  logic [               3:0] mem_writeD,
     input  logic [               4:0] ALU_ctrlD,
@@ -39,6 +40,7 @@ module decode_execute_reg #(
     output logic                      branchE,
     output logic                      jumpE,
     output logic                      jalrE,
+    output logic                      loadE,
     output logic [               1:0] result_srcE,
     output logic [               3:0] mem_writeE,
     output logic [               4:0] ALU_ctrlE,
@@ -69,6 +71,7 @@ module decode_execute_reg #(
             branchE <= 1'b0;
             jumpE <= 1'b0;
             jalrE <= 1'b0;
+            loadE <= 1'b0;
             result_srcE <= '0;
             mem_writeE <= '0;
             ALU_ctrlE <= '0;
@@ -91,6 +94,7 @@ module decode_execute_reg #(
             branchE <= branchD;
             jumpE <= jumpD;
             jalrE <= jalrD;
+            loadE <= loadD;
             result_srcE <= result_srcD;
             mem_writeE <= mem_writeD;
             ALU_ctrlE <= ALU_ctrlD;
