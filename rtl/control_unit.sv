@@ -12,7 +12,8 @@ module control_unit (
     output logic [  4:0] ALU_ctrl,
     output logic [  2:1] ALU_src,    //[1] for op1 and [2] for op2
     output logic [  3:0] mem_write,
-    output logic [  1:0] result_src
+    output logic [  1:0] result_src,
+    output logic         is_csr
 );
 
     typedef enum logic [2:0] {
@@ -46,6 +47,7 @@ module control_unit (
     localparam logic [6:0] OPTYPE_JALR  = 7'b110_0111;
     localparam logic [6:0] OPTYPE_I_L   = 7'b000_0011;  //load instructions
     localparam logic [6:0] OPTYPE_JAL   = 7'b110_1111;
+    localparam logic [6:0] OPTYPE_CSR   = 7'b111_0011;
 
 
     always_comb begin
@@ -59,6 +61,7 @@ module control_unit (
         branch = FALSE;
         jump = FALSE;
         jalr = FALSE;
+        is_csr = FALSE;
 
         case (opcode)
             OPTYPE_R: begin
@@ -72,7 +75,7 @@ module control_unit (
             OPTYPE_I: begin
                 reg_write  = TRUE;
                 ALU_src[2] = TRUE;
-                ALU_ctrl   = {3'b000, funct3};
+                ALU_ctrl   = {2'b00, funct3};
                 // Only right shifts use instruction bit 30.
                 if (funct3 == 3'b101) ALU_ctrl[3] = funct7_5;
             end
@@ -120,6 +123,12 @@ module control_unit (
                 result_src = INC_PC;
                 ALU_src[1] = TRUE;
                 ALU_src[2] = TRUE;
+            end
+            OPTYPE_CSR: begin
+                if (funct3 != 3'b000) begin
+                    is_csr = TRUE;
+                    reg_write = TRUE;
+                end
             end
             default: ;
         endcase
