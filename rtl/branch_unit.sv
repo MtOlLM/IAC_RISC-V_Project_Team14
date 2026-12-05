@@ -15,6 +15,7 @@ module branch_unit #(
     input  logic [    DATA_WIDTH-1:0] pred_targetE,
     input  logic [    DATA_WIDTH-1:0] pc_plus4E,
     input  logic                      pred_takenE,
+    input  logic                      freeze,
     output logic                      up_en,
     output logic                      mispredict,
     output logic                      up_taken,
@@ -38,7 +39,7 @@ module branch_unit #(
         BR_CORO = 3'b100
     } redirection_type;
 
-    assign up_en = validE && (jumpE || branchE);
+    assign up_en = validE && (jumpE || branchE) && !freeze;
 
     always_comb begin
         up_taken  = 1'b0;
@@ -54,7 +55,7 @@ module branch_unit #(
                 BGEU:    up_taken = ~branch_ctrlE[0];
                 default: ;
             endcase
-            if(up_taken) up_target = btaE;
+            if (up_taken) up_target = btaE;
         end
 
         if (jumpE) begin
@@ -62,7 +63,7 @@ module branch_unit #(
             up_target = jalrE ? (ALU_outE & ~32'h1) : ALU_outE;
         end
 
-        mispredict = validE && ((up_taken != pred_takenE) || (up_taken && up_target != pred_targetE));
+        mispredict = validE && ((up_taken != pred_takenE) || (up_taken && up_target != pred_targetE)) && !freeze;
     end
 
     //up_type

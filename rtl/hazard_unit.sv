@@ -1,6 +1,10 @@
 module hazard_unit #(
     parameter REG_ADDR_WIDTH = 5
 ) (
+    // whole pipeline freezes while an L1 cache misses
+    input  logic                      l1i_miss,
+    input  logic                      l1d_miss,
+    output logic                      freeze,
     // Fetch
     output logic                      stallF,
     // Decode
@@ -19,30 +23,35 @@ module hazard_unit #(
     output logic [               1:0] forwardA_selE,
     output logic [               1:0] forwardB_selE,
     output logic                      flushE,
+    output logic                      stallE,
     //Memory
+    output logic                      stallM,
     input  logic [REG_ADDR_WIDTH-1:0] rdM,
     input  logic                      reg_writeM,
     input  logic                      validM,
     //Write
     input  logic [REG_ADDR_WIDTH-1:0] rdW,
     input  logic                      validW,
-    input  logic                      reg_writeW
+    input  logic                      reg_writeW,
+    output logic                      stallW
 
 
 
 );
     typedef enum logic [1:0] {
-        NO_FORWARD  = 2'b00,
-        RESULT_W    = 2'b01,
-        RESULT_M = 2'b10
+        NO_FORWARD = 2'b00,
+        RESULT_W   = 2'b01,
+        RESULT_M   = 2'b10
     } forward_type;
 
     logic fwd_m, fwd_w;
     logic load_e, lw_stall;
 
     always_comb begin
-        fwd_m = validM && reg_writeM && (rdM != 5'b0);
-        fwd_w = validW && reg_writeW && (rdW != 5'b0);
+        freeze = l1i_miss || l1d_miss;
+
+        fwd_m  = validM && reg_writeM && (rdM != 5'b0);
+        fwd_w  = validW && reg_writeW && (rdW != 5'b0);
 
         //Forwarding
         //Op1
@@ -56,14 +65,18 @@ module hazard_unit #(
         else forwardB_selE = NO_FORWARD;
 
         //load stalls
-        load_e = validE && (result_srcE == 2'b01) && (rdE != 5'b0);
+        load_e   = validE && (result_srcE == 2'b01) && (rdE != 5'b0);
         lw_stall = load_e && validD && ((rdE == rs1D) || (rdE == rs2D));
 
-        stallF  = lw_stall;
-        stallD  = lw_stall;
+        // a freeze holds every stage, so it wins over the load stall and the flushes
+        stallF   = lw_stall || freeze;
+        stallD   = lw_stall || freeze;
+        stallE   = freeze;
+        stallM   = freeze;
+        stallW   = freeze;
 
-        //flushes
-        flushD  = mispredict; //all redirections are always not taken at this point
-        flushE  = lw_stall || mispredict;
+        //flushes, held low until the freeze ends (mispredict has already ANDed with !flush )
+        flushD   = mispredict;
+        flushE   = (lw_stall && !freeze) || mispredict;
     end
 endmodule
