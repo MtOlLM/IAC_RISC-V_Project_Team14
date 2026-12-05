@@ -3,9 +3,7 @@ module top #(
     parameter ADDR_WIDTH = 32,
     parameter REG_ADDR_WIDTH = 5,
     parameter INSTR_ADDR_WIDTH = 12,  //width of bits in address used for instruction memory, including the byte offset
-    parameter logic [DATA_WIDTH-INSTR_ADDR_WIDTH-1:0] INSTR_ADDR_PREFIX = {
-        12'hBFC, {(DATA_WIDTH - INSTR_ADDR_WIDTH - 12) {1'b0}}
-    },
+    parameter logic [DATA_WIDTH-INSTR_ADDR_WIDTH-1:0] INSTR_ADDR_PREFIX = {12'hBFC, {(DATA_WIDTH - INSTR_ADDR_WIDTH - 12) {1'b0}}},
     parameter BTB_SET_WIDTH = 6,
     parameter BTB_WAY_WIDTH = 1,
     parameter BHT_SET_WIDTH = 8,
@@ -67,13 +65,13 @@ module top #(
     logic [2:0] up_type;
 
     // Memory
-    logic [DATA_WIDTH-1:0] ALU_outM, forwardBM, immM, pc_plus4M, mem_outM, resultM;
-    logic [REG_ADDR_WIDTH-1:0] rdM;
-    logic [               2:0] funct3M;
-    logic validM, reg_writeM, atomicM, stallM, loadM;
+    logic [DATA_WIDTH-1:0] ALU_outM, forwardBM, immM, pc_plus4M, mem_outM, resultM, mem_inM, mem_mux_outM, atomic_resultM, atomic_wdataM;
+    logic [REG_ADDR_WIDTH-1:0] rs2M, rdM;
+    logic [2:0] funct3M;
+    logic validM, reg_writeM, atomicM, stallM, loadM, atomic_flagM;
     logic       l1d_miss;
     logic [4:0] funct5M;
-    logic [3:0] mem_writeM;
+    logic [3:0] mem_writeM, atomic_wenM, mem_wenM;
     logic [1:0] result_srcM;
 
     // Writeback
@@ -333,6 +331,7 @@ module top #(
         .immE       (immE),
         .pc_plus4E  (pc_plus4E),
         .rdE        (rdE),
+        .rs2E       (rs2E),
         .funct3E    (funct3E),
         .funct5E    (funct5E),
         .reg_writeE (reg_writeE),
@@ -346,6 +345,7 @@ module top #(
         .immM       (immM),
         .pc_plus4M  (pc_plus4M),
         .rdM        (rdM),
+        .rs2M       (rs2M),
         .funct3M    (funct3M),
         .funct5M    (funct5M),
         .reg_writeM (reg_writeM),
@@ -356,7 +356,26 @@ module top #(
         .validM     (validM)
     );
 
-    // Memory: L1i + L1d -> L2 -> main memory    
+    // Memory: L1i + L1d -> L2 -> main memory   
+    mux #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) mem_data_in_mux (
+        .in0(forwardBM),
+        .in1(atomic_wdataM),
+        .sel(atomicM),
+        .out(mem_inM)
+    );
+
+    mux #(
+        .DATA_WIDTH(4)
+    ) mem_wen_mux (
+        .in0(mem_writeM & {4{validM}}),
+        .in1(atomic_wenM),
+        .sel(atomicM),
+        .out(mem_wenM)
+    );
+
+
     memory #(
         .ADDR_WIDTH    (ADDR_WIDTH),
         .DATA_WIDTH    (DATA_WIDTH),
@@ -382,15 +401,45 @@ module top #(
         .l1i_misaligned(l1i_misaligned),
         .funct3        (funct3M),
         .data_addr     (ALU_outM),
-        .data_in       (forwardBM),
+        .data_in       (mem_inM),
         .load          (loadM),
-        .w_en          (mem_writeM & {4{validM}}),
+        .w_en          (mem_wenM),
         .data_out      (mem_outM),
         .l1d_miss      (l1d_miss),
         .l1d_misaligned(l1d_misaligned)
     );
 
     // Memory/writeback registers
+    atomic_unit #(
+        .ADDR_WIDTH(ADDR_WIDTH)
+    ) atomic_unit (
+        .clk       (clk),
+        .rst       (rst),
+        .enable    (validM && !freeze),
+        .atomic_en (atomicM && validM),
+        .funct5    (funct5M),
+        .funct3    (funct3M),
+        .rs2_zero  (rs2M == 0),
+        .addr      (ALU_outM),
+        .data_in   (forwardBM),
+        .mem_data  (mem_outM),
+        .store_en  (mem_writeM & {4{validM}}),
+        .result    (atomic_resultM),
+        .write_data(atomic_wdataM),
+        .write_en  (atomic_wenM),
+        .flag      (atomic_flagM)
+    );
+
+    mux #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) atomic_or_L1d_data_out_mux (
+        .in0(mem_outM),
+        .in1(atomic_resultM),
+        .sel(atomicM),
+        .out(mem_mux_outM)
+    );
+
+
     memory_writeback_reg #(
         .DATA_WIDTH    (DATA_WIDTH),
         .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
@@ -399,7 +448,7 @@ module top #(
         .rst        (rst),
         .stallW     (stallW),
         .ALU_outM   (ALU_outM),
-        .mem_outM   (mem_outM),
+        .mem_outM   (mem_mux_outM),
         .immM       (immM),
         .pc_plus4M  (pc_plus4M),
         .rdM        (rdM),
