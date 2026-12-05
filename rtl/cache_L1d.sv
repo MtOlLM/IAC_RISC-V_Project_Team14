@@ -93,6 +93,12 @@ module cache_L1d #(
     logic   [        WAYS-1:1] plru_up;
     int                        node;
 
+    // Store alignment is kept out of the always_comb
+    // The simulator treats one always_comb as a single node
+    // so having cpu_data_in in the same block as cpu_data_out made a false loop with the atomic unit
+    assign aligned_wen     = cpu_w_en << cpu_addr[0+:BYTE_OFFSET];
+    assign aligned_data_in = cpu_data_in << (8 * cpu_addr[0+:BYTE_OFFSET]);
+
     always_comb begin
         access     = cpu_load || (|cpu_w_en);
 
@@ -144,10 +150,6 @@ module cache_L1d #(
             plru_up[node] = ~way_hit_index[l];  //opposite direction
             node          = 2 * node + int'(way_hit_index[l]);
         end
-
-        //store: move the bytes to their place in the word
-        aligned_wen     = cpu_w_en << byte_look;
-        aligned_data_in = cpu_data_in << (8 * byte_look);
 
         //tree plru victim
         node            = 1;

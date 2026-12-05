@@ -25,7 +25,8 @@ module top #(
     input  logic                    rst,
     output logic [DATA_WIDTH-1 : 0] a0,
     output logic                    l1i_misaligned,
-    output logic                    l1d_misaligned
+    output logic                    l1d_misaligned,
+    output logic                    atomic_flag
 );
     // F, D, E, M and W denote fetch, decode, execute, memory and writeback.
     // A cleared valid bit marks a bubble.
@@ -68,7 +69,7 @@ module top #(
     logic [DATA_WIDTH-1:0] ALU_outM, forwardBM, immM, pc_plus4M, mem_outM, resultM, mem_inM, mem_mux_outM, atomic_resultM, atomic_wdataM;
     logic [REG_ADDR_WIDTH-1:0] rs2M, rdM;
     logic [2:0] funct3M;
-    logic validM, reg_writeM, atomicM, stallM, loadM, atomic_flagM;
+    logic validM, reg_writeM, atomicM, stallM, loadM;
     logic       l1d_miss;
     logic [4:0] funct5M;
     logic [3:0] mem_writeM, atomic_wenM, mem_wenM;
@@ -415,7 +416,9 @@ module top #(
     ) atomic_unit (
         .clk       (clk),
         .rst       (rst),
-        .enable    (validM && !freeze),
+        // enable must not depend on l1d_miss: it forms a combinational loop otherwise
+        .enable    (validM && !l1i_miss),
+        .hold      (l1d_miss),
         .atomic_en (atomicM && validM),
         .funct5    (funct5M),
         .funct3    (funct3M),
@@ -427,7 +430,7 @@ module top #(
         .result    (atomic_resultM),
         .write_data(atomic_wdataM),
         .write_en  (atomic_wenM),
-        .flag      (atomic_flagM)
+        .flag      (atomic_flag)
     );
 
     mux #(

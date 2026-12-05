@@ -4,7 +4,8 @@ module atomic_unit #(
 ) (
     input  logic                  clk,
     input  logic                  rst,
-    input  logic                  enable,
+    input  logic                  enable,      // 0 blocks the memory write (e.g. while L1i misses)
+    input  logic                  hold,        // 1 keeps the reservation unchanged (e.g. while L1d misses)
     input  logic                  atomic_en,
     input  logic [           4:0] funct5,
     input  logic [           2:0] funct3,
@@ -39,10 +40,9 @@ module atomic_unit #(
     always_comb begin
         valid_op = 1'b1;
         case (funct5)
-            LR:      valid_op = rs2_zero;
-            SC, AMOADD, AMOSWAP, AMOXOR, AMOOR, AMOAND,
-            AMOMIN, AMOMAX, AMOMINU, AMOMAXU: ;
-            default: valid_op = 1'b0;
+            LR:                                                                           valid_op = rs2_zero;
+            SC, AMOADD, AMOSWAP, AMOXOR, AMOOR, AMOAND, AMOMIN, AMOMAX, AMOMINU, AMOMAXU: ;
+            default:                                                                      valid_op = 1'b0;
         endcase
 
         flag = atomic_en && (!valid_op || funct3 != 3'b010 || addr[1:0] != 2'b00);
@@ -57,7 +57,7 @@ module atomic_unit #(
             case (funct5)
                 LR: ;
                 SC: begin
-                    result = DATA_WIDTH'(1); //any nonzero value is fine
+                    result = DATA_WIDTH'(1);  //any nonzero value is fine
                     if (reserve_valid && reserve_word == addr[ADDR_WIDTH-1:2]) begin
                         result = '0;
                         write_data = data_in;
@@ -94,7 +94,7 @@ module atomic_unit #(
         if (rst) begin
             reserve_valid <= 1'b0;
             reserve_word  <= '0;
-        end else if (enable && !flag) begin
+        end else if (enable && !hold && !flag) begin
             if (atomic_en) begin
                 if (funct5 == LR) begin
                     reserve_valid <= 1'b1;
