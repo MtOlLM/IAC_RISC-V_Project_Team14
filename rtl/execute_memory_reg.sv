@@ -43,6 +43,7 @@ module execute_memory_reg #(
             immM <= '0;
             pc_plus4M <= '0;
             rdM <= '0;
+            rs2M <= '0;
             funct3M <= '0;
             funct5M <= '0;
             reg_writeM <= 1'b0;
@@ -57,6 +58,7 @@ module execute_memory_reg #(
             immM <= immE;
             pc_plus4M <= pc_plus4E;
             rdM <= rdE;
+            rs2M <= rs2E;
             funct3M <= funct3E;
             funct5M <= funct5E;
             reg_writeM <= reg_writeE;

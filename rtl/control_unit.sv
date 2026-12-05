@@ -73,7 +73,7 @@ module control_unit (
                 result_src = MEM_OUT;
                 //make ALU_out = rd1
                 ALU_src[2] = TRUE;
-                imm_src    = A_TYPE;  //gives 0 imm
+                imm_src    = A_IMM;  //gives 0 imm
             end
             OPTYPE_R: begin
                 reg_write = TRUE;
