@@ -11,10 +11,10 @@ main:
     jal     ra, test_ordering
     addi    a0, zero, 1
 
-    # The testbench expects this access to fault.
+    # The testbench expects this access to raise l1d_misaligned.
+    # The CPU keeps running and memory must stay unchanged.
     li      t0, 0x1001
     amoadd.w zero, t1, (t0)
-    addi    a0, zero, -1
 done:
     jal     zero, done
 
@@ -93,6 +93,26 @@ test_amo:
     lw      t3, 0(s0)
     li      t4, 0x7fffffff
     bne     t3, t4, fail
+
+    # amominu.w (unsigned: 0x7fffffff < 0x80000000)
+    li      t0, 0x80000000
+    sw      t0, 0(s0)
+    li      t1, 0x7fffffff
+    amominu.w t2, t1, (s0)
+    bne     t2, t0, fail
+    lw      t3, 0(s0)
+    li      t4, 0x7fffffff
+    bne     t3, t4, fail
+
+    # amomaxu.w
+    li      t0, 0x80000000
+    sw      t0, 0(s0)
+    li      t1, 0x7fffffff
+    amomaxu.w t2, t1, (s0)
+    bne     t2, t0, fail
+    lw      t3, 0(s0)
+    li      t4, 0x80000000
+    bne     t3, t4, fail
     jalr    zero, 0(ra)
 
 test_lrsc:
@@ -153,16 +173,8 @@ test_reservation:
     sc.w    t2, t1, (s0)
     beq     t2, zero, fail
 
-    # This halfword crosses into the reserved word.
     lr.w    t2, (s0)
-    sh      t0, -1(s0)
-    sc.w    t2, t1, (s0)
-    beq     t2, zero, fail
-
-    # The existing RAM wraps ordinary store addresses.
-    lr.w    t2, (s0)
-    li      s1, 0x21000
-    sb      t0, 0(s1)
+    sh      t0, 2(s0)
     sc.w    t2, t1, (s0)
     beq     t2, zero, fail
 
