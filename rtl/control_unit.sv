@@ -8,6 +8,7 @@ module control_unit (
     output logic         jump,       // for jal or jalr
     output logic         jalr,
     output logic         load,
+    output logic         atomic,
     output logic [  2:0] imm_src,
     output logic [  4:0] ALU_ctrl,
     output logic [  2:1] ALU_src,    //[1] for op1 and [2] for op2
@@ -20,7 +21,8 @@ module control_unit (
         S_IMM,
         B_IMM,
         U_IMM,
-        J_IMM
+        J_IMM,
+        A_IMM
     } imm_type;
 
     typedef enum logic {
@@ -37,6 +39,7 @@ module control_unit (
 
     localparam logic [4:0] ADD          = 5'b0_0_000;
 
+    localparam logic [6:0] OPTYPE_A     = 7'b010_1111;
     localparam logic [6:0] OPTYPE_R     = 7'b011_0011;
     localparam logic [6:0] OPTYPE_I     = 7'b001_0011;
     localparam logic [6:0] OPTYPE_S     = 7'b010_0011;
@@ -60,8 +63,18 @@ module control_unit (
         jump = FALSE;
         jalr = FALSE;
         load = FALSE;
+        atomic = FALSE;
 
         case (opcode)
+            OPTYPE_A: begin
+                atomic     = TRUE;
+                reg_write  = TRUE;
+                load       = TRUE;
+                result_src = MEM_OUT;
+                //make ALU_out = rd1
+                ALU_src[2] = TRUE;
+                imm_src    = A_TYPE;  //gives 0 imm
+            end
             OPTYPE_R: begin
                 reg_write = TRUE;
                 ALU_ctrl  = {funct7_0, funct7_5, funct3};

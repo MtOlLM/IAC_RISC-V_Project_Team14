@@ -10,7 +10,8 @@ module sign_ext #(
         S_TYPE, //001
         B_TYPE, //010
         U_TYPE, //011
-        J_TYPE  //100
+        J_TYPE, //100
+        A_TYPE  //101
     } instr_type;
 
     always_comb
@@ -20,6 +21,7 @@ module sign_ext #(
             B_TYPE: out = {{(OUTPUT_WIDTH - 13) {in[31]}}, in[31], in[7], in[30:25], in[11:8], 1'b0};  //append the zero at the end
             S_TYPE: out = {{(OUTPUT_WIDTH - 12) {in[31]}}, in[31:25], in[11:7]};
             I_TYPE: out = {{(OUTPUT_WIDTH - 12) {in[31]}}, in[31:20]};
+            A_TYPE: out = '0;
             default:out = '0;
         endcase
 
