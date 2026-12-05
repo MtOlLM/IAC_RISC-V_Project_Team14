@@ -17,6 +17,7 @@ module decode_execute_reg #(
     input  logic [REG_ADDR_WIDTH-1:0] rs2D,
     input  logic [REG_ADDR_WIDTH-1:0] rdD,
     input  logic [               2:0] funct3D,
+    input  logic [               4:0] funct5D,
     output logic [    DATA_WIDTH-1:0] rd1E,
     output logic [    DATA_WIDTH-1:0] rd2E,
     output logic [    DATA_WIDTH-1:0] pcE,
@@ -26,12 +27,14 @@ module decode_execute_reg #(
     output logic [REG_ADDR_WIDTH-1:0] rs2E,
     output logic [REG_ADDR_WIDTH-1:0] rdE,
     output logic [               2:0] funct3E,
+    output logic [               4:0] funct5E,
     // control
     input  logic                      reg_writeD,
     input  logic                      branchD,
     input  logic                      jumpD,
     input  logic                      jalrD,
     input  logic                      loadD,
+    input  logic                      atomicD,
     input  logic [               1:0] result_srcD,
     input  logic [               3:0] mem_writeD,
     input  logic [               4:0] ALU_ctrlD,
@@ -41,6 +44,7 @@ module decode_execute_reg #(
     output logic                      jumpE,
     output logic                      jalrE,
     output logic                      loadE,
+    output logic                      atomicE,
     output logic [               1:0] result_srcE,
     output logic [               3:0] mem_writeE,
     output logic [               4:0] ALU_ctrlE,
@@ -67,11 +71,13 @@ module decode_execute_reg #(
             rs2E <= '0;
             rdE <= '0;
             funct3E <= '0;
+            funct5E <= '0;
             reg_writeE <= 1'b0;
             branchE <= 1'b0;
             jumpE <= 1'b0;
             jalrE <= 1'b0;
             loadE <= 1'b0;
+            atomicE <= 1'b0;
             result_srcE <= '0;
             mem_writeE <= '0;
             ALU_ctrlE <= '0;
@@ -90,11 +96,13 @@ module decode_execute_reg #(
             rs2E <= rs2D;
             rdE <= rdD;
             funct3E <= funct3D;
+            funct5E <= funct5D;
             reg_writeE <= reg_writeD;
             branchE <= branchD;
             jumpE <= jumpD;
             jalrE <= jalrD;
             loadE <= loadD;
+            atomicE <= atomicD;
             result_srcE <= result_srcD;
             mem_writeE <= mem_writeD;
             ALU_ctrlE <= ALU_ctrlD;

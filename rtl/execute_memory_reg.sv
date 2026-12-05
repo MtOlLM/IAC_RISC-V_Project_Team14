@@ -12,8 +12,10 @@ module execute_memory_reg #(
     input logic [    DATA_WIDTH-1:0] pc_plus4E,
     input logic [REG_ADDR_WIDTH-1:0] rdE,
     input logic [               2:0] funct3E,
+    input logic [               4:0] funct5E,
     input logic                      reg_writeE,
     input logic                      loadE,
+    input logic                      atomicE,
     input logic [               1:0] result_srcE,
     input logic [               3:0] mem_writeE,
     input logic                      validE,
@@ -24,8 +26,10 @@ module execute_memory_reg #(
     output logic [    DATA_WIDTH-1:0] pc_plus4M,
     output logic [REG_ADDR_WIDTH-1:0] rdM,
     output logic [               2:0] funct3M,
+    output logic [               4:0] funct5M,
     output logic                      reg_writeM,
     output logic                      loadM,
+    output logic                      atomicM,
     output logic [               1:0] result_srcM,
     output logic [               3:0] mem_writeM,
     output logic                      validM
@@ -38,8 +42,10 @@ module execute_memory_reg #(
             pc_plus4M <= '0;
             rdM <= '0;
             funct3M <= '0;
+            funct5M <= '0;
             reg_writeM <= 1'b0;
             loadM <= 1'b0;
+            atomicM <= 1'b0;
             result_srcM <= '0;
             mem_writeM <= '0;
             validM <= 1'b0;
@@ -50,8 +56,10 @@ module execute_memory_reg #(
             pc_plus4M <= pc_plus4E;
             rdM <= rdE;
             funct3M <= funct3E;
+            funct5M <= funct5E;
             reg_writeM <= reg_writeE;
             loadM <= loadE;
+            atomicM <= atomicE;
             result_srcM <= result_srcE;
             mem_writeM <= mem_writeE;
             validM <= validE;

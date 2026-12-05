@@ -40,7 +40,7 @@ module top #(
 
     // Decode
     logic [DATA_WIDTH-1:0] instrD, pcD, pc_plus4D, rd1D, rd2D, immD, pred_targetD;
-    logic validD, reg_writeD, branchD, jumpD, jalrD, loadD, stallD, flushD, pred_takenD;
+    logic validD, reg_writeD, branchD, jumpD, jalrD, loadD, atomicD, stallD, flushD, pred_takenD;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrD;
     logic [              2:0] imm_srcD;
     logic [REG_ADDR_WIDTH-1:0] rs1D, rs2D, rdD;
@@ -49,6 +49,7 @@ module top #(
     logic [2:1] ALU_srcD;
     logic [1:0] result_srcD;
     logic [2:0] funct3D;
+    logic [4:0] funct5D;
 
     // Execute
     logic [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE, pred_targetE, up_target;
@@ -56,7 +57,8 @@ module top #(
     logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrE;
     logic [              2:0] funct3E;
-    logic validE, reg_writeE, branchE, jumpE, jalrE, loadE, flushE, stallE, pred_takenE, mispredict;
+    logic [              4:0] funct5E;
+    logic validE, reg_writeE, branchE, jumpE, jalrE, loadE, atomicE, flushE, stallE, pred_takenE, mispredict;
     logic [3:0] branch_ctrlE, mem_writeE;
     logic [4:0] ALU_ctrlE;
     logic [2:1] ALU_srcE;
@@ -68,8 +70,9 @@ module top #(
     logic [DATA_WIDTH-1:0] ALU_outM, forwardBM, immM, pc_plus4M, mem_outM, resultM;
     logic [REG_ADDR_WIDTH-1:0] rdM;
     logic [               2:0] funct3M;
-    logic validM, reg_writeM, stallM, loadM;
+    logic validM, reg_writeM, atomicM, stallM, loadM;
     logic       l1d_miss;
+    logic [4:0] funct5M;
     logic [3:0] mem_writeM;
     logic [1:0] result_srcM;
 
@@ -125,6 +128,7 @@ module top #(
     // Decode
     always_comb begin
         funct3D = instrD[14:12];
+        funct5D = instrD[31:27];
         rs1D = instrD[19:15];
         rs2D = instrD[24:20];
         rdD = instrD[11:7];
@@ -140,6 +144,7 @@ module top #(
         .jump      (jumpD),
         .jalr      (jalrD),
         .load      (loadD),
+        .atomic    (atomicD),
         .imm_src   (imm_srcD),
         .ALU_ctrl  (ALU_ctrlD),
         .ALU_src   (ALU_srcD),
@@ -190,6 +195,7 @@ module top #(
         .rs2D        (rs2D),
         .rdD         (rdD),
         .funct3D     (funct3D),
+        .funct5D     (funct5D),
         .rd1E        (rd1E),
         .rd2E        (rd2E),
         .pcE         (pcE),
@@ -199,11 +205,13 @@ module top #(
         .rs2E        (rs2E),
         .rdE         (rdE),
         .funct3E     (funct3E),
+        .funct5E     (funct5E),
         .reg_writeD  (reg_writeD),
         .branchD     (branchD),
         .jumpD       (jumpD),
         .jalrD       (jalrD),
         .loadD       (loadD),
+        .atomicD     (atomicD),
         .result_srcD (result_srcD),
         .mem_writeD  (mem_writeD),
         .ALU_ctrlD   (ALU_ctrlD),
@@ -213,6 +221,7 @@ module top #(
         .jumpE       (jumpE),
         .jalrE       (jalrE),
         .loadE       (loadE),
+        .atomicE     (atomicE),
         .result_srcE (result_srcE),
         .mem_writeE  (mem_writeE),
         .ALU_ctrlE   (ALU_ctrlE),
@@ -325,8 +334,10 @@ module top #(
         .pc_plus4E  (pc_plus4E),
         .rdE        (rdE),
         .funct3E    (funct3E),
+        .funct5E    (funct5E),
         .reg_writeE (reg_writeE),
         .loadE      (loadE),
+        .atomicE    (atomicE),
         .result_srcE(result_srcE),
         .mem_writeE (mem_writeE),
         .validE     (validE),
@@ -336,8 +347,10 @@ module top #(
         .pc_plus4M  (pc_plus4M),
         .rdM        (rdM),
         .funct3M    (funct3M),
+        .funct5M    (funct5M),
         .reg_writeM (reg_writeM),
         .loadM      (loadM),
+        .atomicM    (atomicM),
         .result_srcM(result_srcM),
         .mem_writeM (mem_writeM),
         .validM     (validM)
