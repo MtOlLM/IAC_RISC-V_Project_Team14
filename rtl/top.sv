@@ -85,7 +85,7 @@ module top #(
     logic       freeze  /*verilator public_flat_rd*/;  // public so the testbenches can read it
     logic [1:0] result_srcW;
 
-    assign csr_w_enE = csr_alu_w_enE && validE && is_csrE;
+    assign csr_w_enE = csr_alu_w_enE && validE && is_csrE && !freeze;
 
     // Fetch
     program_counter #(
@@ -561,7 +561,7 @@ module top #(
         .clk   (clk),
         .rst   (rst),
         .w_en  (csr_w_enE),
-        .retire(validW),
+        .retire(validW && !freeze),
         .wdata (csr_wdataE),
         .rdata (csr_rdataE),
         .addr  (immE[11:0])
