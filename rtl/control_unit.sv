@@ -2,6 +2,7 @@ module control_unit (
     input  logic [  6:0] opcode,
     input  logic [14:12] funct3,
     input  logic         funct7_5,
+    input  logic         funct7_4,
     input  logic         funct7_0,
     output logic         reg_write,
     output logic         branch,
@@ -13,7 +14,8 @@ module control_unit (
     output logic [  4:0] ALU_ctrl,
     output logic [  2:1] ALU_src,    //[1] for op1 and [2] for op2
     output logic [  3:0] mem_write,
-    output logic [  1:0] result_src
+    output logic [  1:0] result_src,
+    output logic         is_csr
 );
 
     typedef enum logic [2:0] {
@@ -49,6 +51,7 @@ module control_unit (
     localparam logic [6:0] OPTYPE_JALR  = 7'b110_0111;
     localparam logic [6:0] OPTYPE_I_L   = 7'b000_0011;  //load instructions
     localparam logic [6:0] OPTYPE_JAL   = 7'b110_1111;
+    localparam logic [6:0] OPTYPE_CSR   = 7'b111_0011;
 
 
     always_comb begin
@@ -64,6 +67,7 @@ module control_unit (
         jalr = FALSE;
         load = FALSE;
         atomic = FALSE;
+        is_csr = FALSE;
 
         case (opcode)
             OPTYPE_A: begin
@@ -77,7 +81,11 @@ module control_unit (
             end
             OPTYPE_R: begin
                 reg_write = TRUE;
-                ALU_ctrl  = {funct7_0, funct7_5, funct3};
+                if (funct7_4 == 1) begin
+                    ALU_ctrl = {funct7_0, funct7_4, funct3};
+                end else begin
+                    ALU_ctrl = {funct7_0, funct7_5, funct3};
+                end
             end
             OPTYPE_I: begin
                 reg_write  = TRUE;
@@ -131,6 +139,12 @@ module control_unit (
                 result_src = INC_PC;
                 ALU_src[1] = TRUE;
                 ALU_src[2] = TRUE;
+            end
+            OPTYPE_CSR: begin
+                if (funct3 != 3'b000) begin
+                    is_csr = TRUE;
+                    reg_write = TRUE;
+                end
             end
             default: ;
         endcase

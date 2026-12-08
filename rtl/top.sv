@@ -39,7 +39,7 @@ module top #(
 
     // Decode
     logic [DATA_WIDTH-1:0] instrD, pcD, pc_plus4D, rd1D, rd2D, immD, pred_targetD;
-    logic validD, reg_writeD, branchD, jumpD, jalrD, loadD, atomicD, stallD, flushD, pred_takenD;
+    logic validD, reg_writeD, branchD, jumpD, jalrD, loadD, atomicD, is_csrD, stallD, flushD, pred_takenD;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrD;
     logic [              2:0] imm_srcD;
     logic [REG_ADDR_WIDTH-1:0] rs1D, rs2D, rdD;
@@ -53,11 +53,12 @@ module top #(
     // Execute
     logic [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE, pred_targetE, up_target;
     logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, forwardAE, forwardBE;
+    logic [DATA_WIDTH-1:0] csr_srcE, csr_rdataE, csr_wdataE, resultE;
     logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrE;
     logic [              2:0] funct3E;
     logic [              4:0] funct5E;
-    logic validE, reg_writeE, branchE, jumpE, jalrE, loadE, atomicE, flushE, stallE, pred_takenE, mispredict;
+    logic validE, reg_writeE, branchE, jumpE, jalrE, loadE, atomicE, is_csrE, flushE, stallE, pred_takenE, mispredict, csr_w_enE, csr_alu_w_enE;
     logic [3:0] branch_ctrlE, mem_writeE;
     logic [4:0] ALU_ctrlE;
     logic [2:1] ALU_srcE;
@@ -83,6 +84,8 @@ module top #(
     // Caches
     logic       freeze  /*verilator public_flat_rd*/;  // public so the testbenches can read it
     logic [1:0] result_srcW;
+
+    assign csr_w_enE = csr_alu_w_enE && validE && is_csrE;
 
     // Fetch
     program_counter #(
@@ -137,6 +140,7 @@ module top #(
         .opcode    (instrD[6:0]),
         .funct3    (instrD[14:12]),
         .funct7_5  (instrD[30]),
+        .funct7_4  (instrD[29]),
         .funct7_0  (instrD[25]),
         .reg_write (reg_writeD),
         .branch    (branchD),
@@ -144,6 +148,7 @@ module top #(
         .jalr      (jalrD),
         .load      (loadD),
         .atomic    (atomicD),
+        .is_csr   (is_csrD),
         .imm_src   (imm_srcD),
         .ALU_ctrl  (ALU_ctrlD),
         .ALU_src   (ALU_srcD),
@@ -211,6 +216,7 @@ module top #(
         .jalrD       (jalrD),
         .loadD       (loadD),
         .atomicD     (atomicD),
+        .is_csrD     (is_csrD),
         .result_srcD (result_srcD),
         .mem_writeD  (mem_writeD),
         .ALU_ctrlD   (ALU_ctrlD),
@@ -221,6 +227,7 @@ module top #(
         .jalrE       (jalrE),
         .loadE       (loadE),
         .atomicE     (atomicE),
+        .is_csrE     (is_csrE),
         .result_srcE (result_srcE),
         .mem_writeE  (mem_writeE),
         .ALU_ctrlE   (ALU_ctrlE),
@@ -234,7 +241,6 @@ module top #(
         .validD      (validD),
         .validE      (validE)
     );
-
 
     // Execute
     mux4 #(
@@ -270,6 +276,12 @@ module top #(
         .out(forwardBE)
     );
 
+    mux src_mux (
+        .in0(forwardAE),
+        .in1({{27{1'b0}}, rs1E}),
+        .sel(funct3E[2]),
+        .out(csr_srcE)
+    );
 
     mux ALU_op1_mux (
         .in0(forwardAE),
@@ -283,6 +295,13 @@ module top #(
         .in1(immE),
         .sel(ALU_srcE[2]),
         .out(ALU_op2E)
+    );
+
+    mux resultE_mux (
+        .in0(ALU_outE),
+        .in1(csr_rdataE),
+        .sel(is_csrE),
+        .out(resultE)
     );
 
     alu ALU (
@@ -318,7 +337,6 @@ module top #(
         .up_type     (up_type)
     );
 
-
     // Execute/memory registers
     execute_memory_reg #(
         .DATA_WIDTH    (DATA_WIDTH),
@@ -327,7 +345,7 @@ module top #(
         .clk        (clk),
         .rst        (rst),
         .stallM     (stallM),
-        .ALU_outE   (ALU_outE),
+        .ALU_outE   (resultE),
         .forwardBE  (forwardBE),
         .immE       (immE),
         .pc_plus4E  (pc_plus4E),
@@ -535,6 +553,29 @@ module top #(
         .up_target   (up_target),
         .mispredict  (mispredict),
         .up_ras_ptr  (ras_ptrE)
+    );
+
+    csr #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) csr (
+        .clk   (clk),
+        .rst   (rst),
+        .w_en  (csr_w_enE),
+        .retire(validW),
+        .wdata (csr_wdataE),
+        .rdata (csr_rdataE),
+        .addr  (immE[11:0])
+    );
+
+    csr_alu #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) csr_alu (
+        .funct3(funct3E[1:0]),
+        .src   (csr_srcE),
+        .rs1   (rs1E),
+        .w_en  (csr_alu_w_enE),
+        .wdata (csr_wdataE),
+        .rdata (csr_rdataE)
     );
 
 

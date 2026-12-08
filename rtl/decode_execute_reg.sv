@@ -35,6 +35,7 @@ module decode_execute_reg #(
     input  logic                      jalrD,
     input  logic                      loadD,
     input  logic                      atomicD,
+    input  logic                      is_csrD,
     input  logic [               1:0] result_srcD,
     input  logic [               3:0] mem_writeD,
     input  logic [               4:0] ALU_ctrlD,
@@ -45,6 +46,7 @@ module decode_execute_reg #(
     output logic                      jalrE,
     output logic                      loadE,
     output logic                      atomicE,
+    output logic                      is_csrE,
     output logic [               1:0] result_srcE,
     output logic [               3:0] mem_writeE,
     output logic [               4:0] ALU_ctrlE,
@@ -78,6 +80,7 @@ module decode_execute_reg #(
             jalrE <= 1'b0;
             loadE <= 1'b0;
             atomicE <= 1'b0;
+            is_csrE <= 1'b0;
             result_srcE <= '0;
             mem_writeE <= '0;
             ALU_ctrlE <= '0;
@@ -103,6 +106,7 @@ module decode_execute_reg #(
             jalrE <= jalrD;
             loadE <= loadD;
             atomicE <= atomicD;
+            is_csrE <= is_csrD;
             result_srcE <= result_srcD;
             mem_writeE <= mem_writeD;
             ALU_ctrlE <= ALU_ctrlD;
