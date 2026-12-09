@@ -19,11 +19,20 @@ if [ -d /opt/homebrew/include/gtest ]; then
     extra_ldflags="-L/opt/homebrew/lib"
 fi
 
+# RTL may be organised into subfolders: search every folder under rtl/
+inc_dirs=()
+while IFS= read -r dir; do
+    inc_dirs+=(-y "$dir")
+done < <(find "$project/rtl/" -type d)
+
 build() {
     local module="$1" source="$2" name="$3"
+    local top_sv
+    top_sv=$(find "$project/rtl/" -name "$module.sv" | head -n1)
+    [ -n "$top_sv" ] || { echo "Could not find $module.sv under rtl/"; return 1; }
     verilator -Wall -Wno-fatal --trace --cc \
-        "$project/rtl/$module.sv" --top-module "$module" \
-        -y "$project/rtl" --exe "$project/tb/tests/$source" \
+        "$top_sv" --top-module "$module" \
+        "${inc_dirs[@]}" --exe "$project/tb/tests/$source" \
         --prefix Vdut --Mdir "$work/$name" \
         -CFLAGS "$extra_cflags" \
         -LDFLAGS "$extra_ldflags -lgtest -lgtest_main -lpthread" \

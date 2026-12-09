@@ -21,6 +21,13 @@ fi
 
 TEST_FOLDER="$SCRIPT_DIR/tests"
 RTL_FOLDER="$SCRIPT_DIR/../rtl"
+
+# RTL may be organised into subfolders: pass every folder under rtl/ to
+# Verilator as a search path (-y), so modules are found wherever they live
+INC_DIRS=()
+while IFS= read -r dir; do
+    INC_DIRS+=(-y "$dir")
+done < <(find "$RTL_FOLDER/" -type d)
 GREEN=$(tput setaf 2)
 RED=$(tput setaf 1)
 RESET=$(tput sgr0)
@@ -62,11 +69,19 @@ for file in "${files[@]}"; do
         name="top"
     fi
 
+    # Locate the top-level module's file anywhere under rtl/
+    TOP_SV=$(find "$RTL_FOLDER/" -name "${name}.sv" | head -n1)
+    if [ -z "$TOP_SV" ]; then
+        echo "${RED}Could not find ${name}.sv under rtl/${RESET}"
+        ((fails++))
+        continue
+    fi
+
     # Translate Verilog -> C++ including testbench
     verilator   -Wall -Wno-fatal --trace \
-                -cc "${RTL_FOLDER}/${name}.sv" \
+                -cc "$TOP_SV" \
                 --exe "${file}" \
-                -y "${RTL_FOLDER}" \
+                "${INC_DIRS[@]}" \
                 --prefix "Vdut" --Mdir "$OBJ_DIR" \
                 -o Vdut \
                 -CFLAGS "${EXTRA_CFLAGS}" \
