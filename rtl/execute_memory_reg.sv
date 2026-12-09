@@ -15,6 +15,7 @@ module execute_memory_reg #(
     input logic [               2:0] funct3E,
     input logic [               4:0] funct5E,
     input logic                      reg_writeE,
+    input logic                      rd_dstE,
     input logic                      loadE,
     input logic                      atomicE,
     input logic [               1:0] result_srcE,
@@ -30,6 +31,7 @@ module execute_memory_reg #(
     output logic [               2:0] funct3M,
     output logic [               4:0] funct5M,
     output logic                      reg_writeM,
+    output logic                      rd_dstM,
     output logic                      loadM,
     output logic                      atomicM,
     output logic [               1:0] result_srcM,
@@ -47,6 +49,7 @@ module execute_memory_reg #(
             funct3M <= '0;
             funct5M <= '0;
             reg_writeM <= 1'b0;
+            rd_dstM <= 1'b0;
             loadM <= 1'b0;
             atomicM <= 1'b0;
             result_srcM <= '0;
@@ -62,6 +65,7 @@ module execute_memory_reg #(
             funct3M <= funct3E;
             funct5M <= funct5E;
             reg_writeM <= reg_writeE;
+            rd_dstM <= rd_dstE;
             loadM <= loadE;
             atomicM <= atomicE;
             result_srcM <= result_srcE;
