@@ -193,8 +193,8 @@ module top #(
     );
 
     fp_regfile #(
-        .DATA_WIDTH   (DATA_WIDTH),
-        .ADDRESS_WIDTH(REG_ADDR_WIDTH)
+        .DATA_WIDTH    (DATA_WIDTH),
+        .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
     ) fp_regfile (
         .clk(clk),
         .rst(rst),
@@ -212,14 +212,14 @@ module top #(
     mux rd1_mux (
         .in0(x_rd1D),
         .in1(f_rd1D),
-        .sel(rs1_fpD),
+        .sel(rs1_srcD),
         .out(rd1D)
     );
 
     mux rd2_mux (
         .in0(x_rd2D),
         .in1(f_rd2D),
-        .sel(rs2_fpD),
+        .sel(rs2_srcD),
         .out(rd2D)
     );
 

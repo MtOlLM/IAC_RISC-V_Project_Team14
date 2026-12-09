@@ -20,7 +20,7 @@ module control_unit (
     output logic         is_csr,
     output logic         rs1_src,
     output logic         rs2_src,
-    output logiv         rs3_en,
+    output logic         rs3_en,
     output logic         rd_dst,
     output logic         fpu_alu_sel
 );
@@ -188,7 +188,7 @@ module control_unit (
                 imm_src    = S_IMM;
                 ALU_src[2] = TRUE;
                 mem_write  = 4'b1111;
-                rs2_fp     = TRUE;
+                rs2_src    = TRUE;
             end
             OPTYPE_2OP_FP: begin
                 reg_write   = TRUE;
@@ -199,9 +199,9 @@ module control_unit (
             end
             OPTYPE_FMADD, OPTYPE_FMSUB, OPTYPE_FNMSUB, OPTYPE_FNMADD: begin
                 reg_write   = TRUE;
-                fpu         = TRUE;
-                rs1_fp      = TRUE;
-                rs2_fp      = TRUE;
+                fpu_alu_sel = TRUE;
+                rs1_src     = TRUE;
+                rs2_src     = TRUE;
                 rs3_en      = TRUE;
                 rd_dst      = TRUE;
                 fpu_alu_sel = TRUE;
