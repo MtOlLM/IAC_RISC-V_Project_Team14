@@ -61,7 +61,6 @@ module top #(
     logic [RAS_PTR_WIDTH-1:0] ras_ptrE;
     logic [              2:0] funct3E;
     logic [              4:0] funct5E;
-    logic [              1:0] fused_opcD;
     logic validE, reg_writeE, branchE, jumpE, jalrE, loadE, atomicE, is_csrE, flushE, stallE, pred_takenE, mispredict, csr_alu_w_enE;
     logic [3:0] branch_ctrlE, mem_writeE;
     logic [4:0] ALU_ctrlE;
