@@ -13,6 +13,7 @@ module hazard_unit #(
     input  logic [REG_ADDR_WIDTH-1:0] rs3D,
     input  logic                      rs1_srcD,
     input  logic                      rs2_srcD,
+    input  logic                      rs3_enD,
     input  logic                      validD,
     output logic                      stallD,
     output logic                      flushD,
@@ -98,7 +99,7 @@ module hazard_unit #(
 
         //load stalls (lw and flw)
         load_e   = validE && (result_srcE == 2'b01) && (rdE_t != X0);
-        lw_stall = load_e && validD && ((rdE_t == rs1D_t) || (rdE_t == rs2D_t));
+        lw_stall = load_e && validD && ((rdE_t == rs1D_t) || (rdE_t == rs2D_t) || (rs3_enD && rdE_t == rs3D_t));
 
         // a freeze holds every stage, so it wins over the load stall and the flushes
         stallF   = lw_stall || freeze;

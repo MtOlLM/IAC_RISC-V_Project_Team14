@@ -632,6 +632,7 @@ module top #(
         .rs3D         (rs3D),
         .rs1_srcD     (rs1_srcD),
         .rs2_srcD     (rs2_srcD),
+        .rs3_enD      (rs3_enD),
         .validD       (validD),
         .stallD       (stallD),
         .flushD       (flushD),
