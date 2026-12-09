@@ -4,18 +4,25 @@ module control_unit (
     input  logic         funct7_5,
     input  logic         funct7_4,
     input  logic         funct7_0,
+    input  logic [  4:0] funct5,
     output logic         reg_write,
     output logic         branch,
-    output logic         jump,       // for jal or jalr
+    output logic         jump,        // for jal or jalr
     output logic         jalr,
     output logic         load,
     output logic         atomic,
     output logic [  2:0] imm_src,
     output logic [  4:0] ALU_ctrl,
-    output logic [  2:1] ALU_src,    //[1] for op1 and [2] for op2
+    output logic [  2:1] ALU_src,     //[1] for op1 and [2] for op2
     output logic [  3:0] mem_write,
     output logic [  1:0] result_src,
-    output logic         is_csr
+    output logic [  1:0] fused_opc,
+    output logic         is_csr,
+    output logic         rs1_src,
+    output logic         rs2_src,
+    output logiv         rs3_en,
+    output logic         rd_dst,
+    output logic         fpu_alu_sel
 );
 
     typedef enum logic [2:0] {
@@ -39,23 +46,41 @@ module control_unit (
         INC_PC
     } result_src_type;
 
-    localparam logic [4:0] ADD          = 5'b0_0_000;
+    localparam logic [4:0] ADD           = 5'b0_0_000;
+    localparam logic [1:0] FMADD         = 2'b00;
 
-    localparam logic [6:0] OPTYPE_A     = 7'b010_1111;
-    localparam logic [6:0] OPTYPE_R     = 7'b011_0011;
-    localparam logic [6:0] OPTYPE_I     = 7'b001_0011;
-    localparam logic [6:0] OPTYPE_S     = 7'b010_0011;
-    localparam logic [6:0] OPTYPE_B     = 7'b110_0011;
-    localparam logic [6:0] OPTYPE_LUI   = 7'b011_0111;
-    localparam logic [6:0] OPTYPE_AUIPC = 7'b001_0111;
-    localparam logic [6:0] OPTYPE_JALR  = 7'b110_0111;
-    localparam logic [6:0] OPTYPE_I_L   = 7'b000_0011;  //load instructions
-    localparam logic [6:0] OPTYPE_JAL   = 7'b110_1111;
-    localparam logic [6:0] OPTYPE_CSR   = 7'b111_0011;
+    localparam logic [6:0] OPTYPE_A      = 7'b010_1111;
+    localparam logic [6:0] OPTYPE_R      = 7'b011_0011;
+    localparam logic [6:0] OPTYPE_I      = 7'b001_0011;
+    localparam logic [6:0] OPTYPE_S      = 7'b010_0011;
+    localparam logic [6:0] OPTYPE_B      = 7'b110_0011;
+    localparam logic [6:0] OPTYPE_LUI    = 7'b011_0111;
+    localparam logic [6:0] OPTYPE_AUIPC  = 7'b001_0111;
+    localparam logic [6:0] OPTYPE_JALR   = 7'b110_0111;
+    localparam logic [6:0] OPTYPE_I_L    = 7'b000_0011;  //load instructions
+    localparam logic [6:0] OPTYPE_JAL    = 7'b110_1111;
+    localparam logic [6:0] OPTYPE_CSR    = 7'b111_0011;
+
+    localparam logic [6:0] OPTYPE_FLW    = 7'b000_0111;
+    localparam logic [6:0] OPTYPE_FSW    = 7'b010_0111;
+    localparam logic [6:0] OPTYPE_FMADD  = 7'b100_0011;
+    localparam logic [6:0] OPTYPE_FMSUB  = 7'b100_0111;
+    localparam logic [6:0] OPTYPE_FNMSUB = 7'b100_1011;
+    localparam logic [6:0] OPTYPE_FNMADD = 7'b100_1111;
+    localparam logic [6:0] OPTYPE_2OP_FP = 7'b101_0011;  //2 oprands fp arithmetic instructions
+
+    //funct5 of fp instr with either rs or rd in integer regfile
+    localparam logic [4:0] FP_CVT_W_S    = 5'b11000;     //fcvt.w(u).s: rd
+    localparam logic [4:0] FP_CVT_S_W    = 5'b11010;     //fcvt.s.w(u): rs1
+    localparam logic [4:0] FP_MV_X_W     = 5'b11100;     //fmv.x.w: rd
+    localparam logic [4:0] FP_MV_W_X     = 5'b11110;     //fmv.w.x: rs1
+    localparam logic [4:0] FP_CMP        = 5'b10100;     //feq, flt, fle: rd
+
 
 
     always_comb begin
         ALU_ctrl = ADD;
+        fused_opc = FMADD;
 
         reg_write = FALSE;
         imm_src = I_IMM;
@@ -68,6 +93,11 @@ module control_unit (
         load = FALSE;
         atomic = FALSE;
         is_csr = FALSE;
+        rs1_src = FALSE;
+        rs2_src = FALSE;
+        rs3_en = FALSE;
+        rd_dst = FALSE;
+        fpu_alu_sel = FALSE;
 
         case (opcode)
             OPTYPE_A: begin
@@ -112,7 +142,7 @@ module control_unit (
                 reg_write  = TRUE;
                 ALU_src[2] = TRUE;
                 result_src = MEM_OUT;
-                load = TRUE;
+                load       = TRUE;
             end
             OPTYPE_AUIPC: begin
                 reg_write  = TRUE;
@@ -145,6 +175,37 @@ module control_unit (
                     is_csr = TRUE;
                     reg_write = TRUE;
                 end
+            end
+            OPTYPE_FLW: begin
+                //the cache already treats funct3 = 010 as a word load
+                reg_write  = TRUE;
+                ALU_src[2] = TRUE;
+                result_src = MEM_OUT;
+                load       = TRUE;
+                rd_dst     = TRUE;
+            end
+            OPTYPE_FSW: begin
+                imm_src    = S_IMM;
+                ALU_src[2] = TRUE;
+                mem_write  = 4'b1111;
+                rs2_fp     = TRUE;
+            end
+            OPTYPE_2OP_FP: begin
+                reg_write   = TRUE;
+                fpu_alu_sel = TRUE;
+                rs1_src     = !(funct5 == FP_CVT_S_W || funct5 == FP_MV_W_X);
+                rs2_src     = TRUE;
+                rd_dst      = !(funct5 == FP_CMP || funct5 == FP_CVT_W_S || funct5 == FP_MV_X_W);
+            end
+            OPTYPE_FMADD, OPTYPE_FMSUB, OPTYPE_FNMSUB, OPTYPE_FNMADD: begin
+                reg_write   = TRUE;
+                fpu         = TRUE;
+                rs1_fp      = TRUE;
+                rs2_fp      = TRUE;
+                rs3_en      = TRUE;
+                rd_dst      = TRUE;
+                fpu_alu_sel = TRUE;
+                fused_opc   = opcode[3:2];
             end
             default: ;
         endcase
