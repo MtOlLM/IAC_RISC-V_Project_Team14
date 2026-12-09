@@ -55,7 +55,7 @@ module hazard_unit #(
         RESULT_M   = 2'b10
     } forward_type;
 
-    localparam logic [REG_ADDR_WIDTH-1:0] X0 = '0;
+    localparam logic [REG_ADDR_WIDTH:0] X0 = '0;
 
     //encode fp regs and int regs together inside the hazard unit
     //{1'b1, reg_num} for fp and {1'b0, reg_num} for int
