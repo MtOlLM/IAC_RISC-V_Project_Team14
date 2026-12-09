@@ -378,14 +378,14 @@ module top #(
     csr #(
         .DATA_WIDTH(DATA_WIDTH)
     ) csr (
-        .clk   (clk),
-        .rst   (rst),
-        .w_en  (csr_alu_w_enE && is_csrE && validE && !freeze),
-        .retire(validW && !freeze),
-        .wdata (csr_wdataE),
-        .rdata (csr_rdataE),
-        .addr  (immE[11:0]),
-        .fflags_en(validE && fpu_alu_selE && !freeze), // every valid fp arithmetic instruction 
+        .clk      (clk),
+        .rst      (rst),
+        .w_en     (csr_alu_w_enE && is_csrE && validE && !freeze),
+        .retire   (validW && !freeze),
+        .wdata    (csr_wdataE),
+        .rdata    (csr_rdataE),
+        .addr     (immE[11:0]),
+        .fflags_en(validE && fpu_alu_selE && !freeze),              // every valid fp arithmetic instruction 
         .fflags_in(fflagsE),
         .frm      (frmE)
     );
@@ -412,6 +412,7 @@ module top #(
         .b        (forwardBE),
         .c        (forwardCE),
         .c_en     (rs3_enE),
+        .rs2_0    (rs2D[0]),
         .out      (fpu_outE),
         .fflags   (fflagsE)
     );
