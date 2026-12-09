@@ -70,6 +70,8 @@ module top #(
     logic rs1_srcE, rs2_srcE, rs3_enE, rd_dstE, fpu_alu_selE;
     logic [1:0] fused_opcE;
     logic [DATA_WIDTH-1:0] fpu_outE, ex_outE;
+    logic [2:0] frmE;
+    logic [4:0] fflagsE;
     logic [2:0] up_type;
 
     // Memory
@@ -382,7 +384,10 @@ module top #(
         .retire(validW && !freeze),
         .wdata (csr_wdataE),
         .rdata (csr_rdataE),
-        .addr  (immE[11:0])
+        .addr  (immE[11:0]),
+        .fflags_en(validE && fpu_alu_selE && !freeze), // every valid fp arithmetic instruction 
+        .fflags_in(fflagsE),
+        .frm      (frmE)
     );
 
     csr_alu #(
@@ -401,12 +406,14 @@ module top #(
     ) FPU (
         .funct5   (funct5E),
         .funct3   (funct3E),
+        .frm      (frmE),
         .fused_opc(fused_opcE),
         .a        (forwardAE),
         .b        (forwardBE),
         .c        (forwardCE),
         .c_en     (rs3_enE),
-        .out      (fpu_outE)
+        .out      (fpu_outE),
+        .fflags   (fflagsE)
     );
 
     alu #(
