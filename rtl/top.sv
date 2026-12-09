@@ -42,35 +42,42 @@ module top #(
     logic validD, reg_writeD, branchD, jumpD, jalrD, loadD, atomicD, is_csrD, stallD, flushD, pred_takenD;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrD;
     logic [              2:0] imm_srcD;
-    logic [REG_ADDR_WIDTH-1:0] rs1D, rs2D, rdD;
+    logic [REG_ADDR_WIDTH-1:0] rs1D, rs2D, rs3D, rdD;
     logic [3:0] mem_writeD;
     logic [4:0] ALU_ctrlD;
     logic [2:1] ALU_srcD;
     logic [1:0] result_srcD;
     logic [2:0] funct3D;
     logic [4:0] funct5D;
+    logic [1:0] fused_opcD;
+    logic rs1_srcD, rs2_srcD, rs3_enD, rd_dstD, fpu_alu_selD;
+    logic [DATA_WIDTH-1:0] x_rd1D, x_rd2D, f_rd1D, f_rd2D, rd3D;
 
     // Execute
-    logic [DATA_WIDTH-1:0] rd1E, rd2E, pcE, pc_plus4E, immE, pred_targetE, up_target;
-    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, forwardAE, forwardBE;
+    logic [DATA_WIDTH-1:0] rd1E, rd2E, rd3E, pcE, pc_plus4E, immE, pred_targetE, up_target;
+    logic [DATA_WIDTH-1:0] ALU_op1E, ALU_op2E, ALU_outE, forwardAE, forwardBE, forwardCE;
     logic [DATA_WIDTH-1:0] csr_srcE, csr_rdataE, csr_wdataE, resultE;
-    logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rdE;
+    logic [REG_ADDR_WIDTH-1:0] rs1E, rs2E, rs3E, rdE;
     logic [RAS_PTR_WIDTH-1:0] ras_ptrE;
     logic [              2:0] funct3E;
     logic [              4:0] funct5E;
-    logic validE, reg_writeE, branchE, jumpE, jalrE, loadE, atomicE, is_csrE, flushE, stallE, pred_takenE, mispredict, csr_w_enE, csr_alu_w_enE;
+    logic [              1:0] fused_opcD;
+    logic validE, reg_writeE, branchE, jumpE, jalrE, loadE, atomicE, is_csrE, flushE, stallE, pred_takenE, mispredict, csr_alu_w_enE;
     logic [3:0] branch_ctrlE, mem_writeE;
     logic [4:0] ALU_ctrlE;
     logic [2:1] ALU_srcE;
-    logic [1:0] result_srcE, forwardA_selE, forwardB_selE;
+    logic [1:0] result_srcE, forwardA_selE, forwardB_selE, forwardC_selE;
     logic up_en, up_taken;
+    logic rs1_srcE, rs2_srcE, rs3_enE, rd_dstE, fpu_alu_selE;
+    logic [1:0] fused_opcE;
+    logic [DATA_WIDTH-1:0] fpu_outE, ex_outE;
     logic [2:0] up_type;
 
     // Memory
     logic [DATA_WIDTH-1:0] ALU_outM, forwardBM, immM, pc_plus4M, mem_outM, resultM, mem_inM, mem_mux_outM, atomic_resultM, atomic_wdataM;
     logic [REG_ADDR_WIDTH-1:0] rs2M, rdM;
     logic [2:0] funct3M;
-    logic validM, reg_writeM, atomicM, stallM, loadM;
+    logic validM, reg_writeM, atomicM, stallM, loadM, rd_dstM;
     logic       l1d_miss;
     logic [4:0] funct5M;
     logic [3:0] mem_writeM, atomic_wenM, mem_wenM;
@@ -79,13 +86,11 @@ module top #(
     // Writeback
     logic [DATA_WIDTH-1:0] ALU_outW, mem_outW, immW, pc_plus4W, resultW;
     logic [REG_ADDR_WIDTH-1:0] rdW;
-    logic validW, reg_writeW, stallW;
+    logic validW, reg_writeW, stallW, rd_dstW;
 
     // Caches
     logic       freeze  /*verilator public_flat_rd*/;  // public so the testbenches can read it
     logic [1:0] result_srcW;
-
-    assign csr_w_enE = csr_alu_w_enE && validE && is_csrE && !freeze;
 
     // Fetch
     program_counter #(
@@ -133,27 +138,35 @@ module top #(
         funct5D = instrD[31:27];
         rs1D = instrD[19:15];
         rs2D = instrD[24:20];
+        rs3D = funct5D;
         rdD = instrD[11:7];
     end
 
     control_unit control_unit (
-        .opcode    (instrD[6:0]),
-        .funct3    (instrD[14:12]),
-        .funct7_5  (instrD[30]),
-        .funct7_4  (instrD[29]),
-        .funct7_0  (instrD[25]),
-        .reg_write (reg_writeD),
-        .branch    (branchD),
-        .jump      (jumpD),
-        .jalr      (jalrD),
-        .load      (loadD),
-        .atomic    (atomicD),
-        .is_csr   (is_csrD),
-        .imm_src   (imm_srcD),
-        .ALU_ctrl  (ALU_ctrlD),
-        .ALU_src   (ALU_srcD),
-        .mem_write (mem_writeD),
-        .result_src(result_srcD)
+        .opcode     (instrD[6:0]),
+        .funct3     (funct3D),
+        .funct7_5   (instrD[30]),
+        .funct7_4   (instrD[29]),
+        .funct7_0   (instrD[25]),
+        .funct5     (funct5D),
+        .reg_write  (reg_writeD),
+        .branch     (branchD),
+        .jump       (jumpD),
+        .jalr       (jalrD),
+        .load       (loadD),
+        .atomic     (atomicD),
+        .imm_src    (imm_srcD),
+        .ALU_ctrl   (ALU_ctrlD),
+        .ALU_src    (ALU_srcD),
+        .mem_write  (mem_writeD),
+        .result_src (result_srcD),
+        .fused_opc  (fused_opcD),
+        .is_csr     (is_csrD),
+        .rs1_src    (rs1_srcD),
+        .rs2_src    (rs2_srcD),
+        .rs3_en     (rs3_enD),
+        .rd_dst     (rd_dstD),
+        .fpu_alu_sel(fpu_alu_selD)
     );
 
     sign_ext #(
@@ -173,11 +186,42 @@ module top #(
         .AD3(rdW),
         .clk(clk),
         .rst(rst),
-        .WE3(reg_writeW & validW),
+        .WE3(reg_writeW & validW & !rd_dstW),
         .WD3(resultW),
-        .RD1(rd1D),
-        .RD2(rd2D),
+        .RD1(x_rd1D),
+        .RD2(x_rd2D),
         .a0 (a0)
+    );
+
+    fp_regfile #(
+        .DATA_WIDTH   (DATA_WIDTH),
+        .ADDRESS_WIDTH(REG_ADDR_WIDTH)
+    ) fp_regfile (
+        .clk(clk),
+        .rst(rst),
+        .AD1(rs1D),
+        .AD2(rs2D),
+        .AD3(rs3D),
+        .AD4(rdW),
+        .WE4(reg_writeW & validW & rd_dstW),
+        .WD4(resultW),
+        .RD1(f_rd1D),
+        .RD2(f_rd2D),
+        .RD3(rd3D)
+    );
+
+    mux rd1_mux (
+        .in0(x_rd1D),
+        .in1(f_rd1D),
+        .sel(rs1_fpD),
+        .out(rd1D)
+    );
+
+    mux rd2_mux (
+        .in0(x_rd2D),
+        .in1(f_rd2D),
+        .sel(rs2_fpD),
+        .out(rd2D)
     );
 
     // Decode/execute registers
@@ -276,41 +320,101 @@ module top #(
         .out(forwardBE)
     );
 
-    mux src_mux (
+    mux4 #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) forwardC_mux (
+        .in0(rd3E),
+        .in1(resultW),
+        .in2(resultM),
+        .in3('0),
+        .sel(forwardC_selE),
+        .out(forwardCE)
+    );
+
+    mux #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) csr_src_mux (
         .in0(forwardAE),
         .in1({{27{1'b0}}, rs1E}),
         .sel(funct3E[2]),
         .out(csr_srcE)
     );
 
-    mux ALU_op1_mux (
+    mux #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) ALU_op1_mux (
         .in0(forwardAE),
         .in1(pcE),
         .sel(ALU_srcE[1]),
         .out(ALU_op1E)
     );
 
-    mux ALU_op2_mux (
+    mux #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) ALU_op2_mux (
         .in0(forwardBE),
         .in1(immE),
         .sel(ALU_srcE[2]),
         .out(ALU_op2E)
     );
 
-    mux resultE_mux (
-        .in0(ALU_outE),
-        .in1(csr_rdataE),
-        .sel(is_csrE),
-        .out(resultE)
+    csr #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) csr (
+        .clk   (clk),
+        .rst   (rst),
+        .w_en  (csr_alu_w_enE && is_csrE && validE && !freeze),
+        .retire(validW && !freeze),
+        .wdata (csr_wdataE),
+        .rdata (csr_rdataE),
+        .addr  (immE[11:0])
     );
 
-    alu ALU (
+    csr_alu #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) csr_alu (
+        .funct3(funct3E[1:0]),
+        .src   (csr_srcE),
+        .rs1   (rs1E),
+        .w_en  (csr_alu_w_enE),
+        .wdata (csr_wdataE),
+        .rdata (csr_rdataE)
+    );
+
+    fpu #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) FPU (
+        .funct5   (funct5E),
+        .funct3   (funct3E),
+        .fused_opc(fused_opcE),
+        .a        (forwardAE),
+        .b        (forwardBE),
+        .c        (forwardCE),
+        .c_en     (rs3_enE),
+        .out      (fpu_outE)
+    );
+
+    alu #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) ALU (
         .ALUOp1     (ALU_op1E),
         .ALUOp2     (ALU_op2E),
         .ALUctrl    (ALU_ctrlE),
         .ALUout     (ALU_outE),
         .branch_ctrl(branch_ctrlE)
     );
+
+    mux4 #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) resultE_mux4 (
+        .in0(ALU_outE),
+        .in1(fpu_outE),
+        .in2(csr_rdataE),
+        .in3('0),
+        .sel({is_csrE, fpu_alu_selE}),
+        .out(resultE)
+    );
+
 
     branch_unit #(
         .DATA_WIDTH    (DATA_WIDTH),
@@ -506,24 +610,34 @@ module top #(
         .stallF       (stallF),
         .rs1D         (rs1D),
         .rs2D         (rs2D),
+        .rs3D         (rs3D),
+        .rs1_srcD     (rs1_srcD),
+        .rs2_srcD     (rs2_srcD),
         .validD       (validD),
         .stallD       (stallD),
         .flushD       (flushD),
         .rs1E         (rs1E),
         .rs2E         (rs2E),
+        .rs3E         (rs3E),
         .rdE          (rdE),
+        .rs1_srcE     (rs1_srcE),
+        .rs2_srcE     (rs2_srcE),
+        .rd_dstE      (rd_dstE),
         .result_srcE  (result_srcE),
         .mispredict   (mispredict),
         .validE       (validE),
         .forwardA_selE(forwardA_selE),
         .forwardB_selE(forwardB_selE),
+        .forwardC_selE(forwardC_selE),
         .flushE       (flushE),
         .stallE       (stallE),
         .stallM       (stallM),
         .rdM          (rdM),
+        .rd_dstM      (rd_dstM),
         .reg_writeM   (reg_writeM),
         .validM       (validM),
         .rdW          (rdW),
+        .rd_dstW      (rd_dstW),
         .validW       (validW),
         .reg_writeW   (reg_writeW),
         .stallW       (stallW)
@@ -554,29 +668,5 @@ module top #(
         .mispredict  (mispredict),
         .up_ras_ptr  (ras_ptrE)
     );
-
-    csr #(
-        .DATA_WIDTH(DATA_WIDTH)
-    ) csr (
-        .clk   (clk),
-        .rst   (rst),
-        .w_en  (csr_w_enE),
-        .retire(validW && !freeze),
-        .wdata (csr_wdataE),
-        .rdata (csr_rdataE),
-        .addr  (immE[11:0])
-    );
-
-    csr_alu #(
-        .DATA_WIDTH(DATA_WIDTH)
-    ) csr_alu (
-        .funct3(funct3E[1:0]),
-        .src   (csr_srcE),
-        .rs1   (rs1E),
-        .w_en  (csr_alu_w_enE),
-        .wdata (csr_wdataE),
-        .rdata (csr_rdataE)
-    );
-
 
 endmodule
