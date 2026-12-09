@@ -10,6 +10,7 @@ module hazard_unit #(
     // Decode
     input  logic [REG_ADDR_WIDTH-1:0] rs1D,
     input  logic [REG_ADDR_WIDTH-1:0] rs2D,
+    input  logic [REG_ADDR_WIDTH-1:0] rs3D,
     input  logic                      rs1_srcD,
     input  logic                      rs2_srcD,
     input  logic                      validD,
@@ -18,6 +19,7 @@ module hazard_unit #(
     //Execution
     input  logic [REG_ADDR_WIDTH-1:0] rs1E,
     input  logic [REG_ADDR_WIDTH-1:0] rs2E,
+    input  logic [REG_ADDR_WIDTH-1:0] rs3E,
     input  logic [REG_ADDR_WIDTH-1:0] rdE,
     input  logic                      rs1_srcE,
     input  logic                      rs2_srcE,
@@ -27,6 +29,7 @@ module hazard_unit #(
     input  logic                      validE,
     output logic [               1:0] forwardA_selE,
     output logic [               1:0] forwardB_selE,
+    output logic [               1:0] forwardC_selE,
     output logic                      flushE,
     output logic                      stallE,
     //Memory
@@ -54,8 +57,8 @@ module hazard_unit #(
     localparam logic [REG_ADDR_WIDTH-1:0] X0 = '0;
 
     //encode fp regs and int regs together inside the hazard unit
-    //{rs_src/rd_dst, reg_num} so add a 1 for fp and 0 for int
-    logic [REG_ADDR_WIDTH:0] rs1D_t, rs2D_t, rs1E_t, rs2E_t, rdE_t, rdM_t, rdW_t;
+    //{1'b1, reg_num} for fp and {1'b0, reg_num} for int
+    logic [REG_ADDR_WIDTH:0] rs1D_t, rs2D_t, rs3D_t, rs1E_t, rs2E_t, rs3E_t, rdE_t, rdM_t, rdW_t;
 
     logic fwd_m, fwd_w;
     logic load_e, lw_stall;
@@ -65,8 +68,10 @@ module hazard_unit #(
 
         rs1D_t = {rs1_srcD, rs1D};
         rs2D_t = {rs2_srcD, rs2D};
+        rs3D_t = {1'b1, rs3D};
         rs1E_t = {rs1_srcE, rs1E};
         rs2E_t = {rs2_srcE, rs2E};
+        rs3E_t = {1'b1, rs3E};
         rdE_t  = {rd_dstE, rdE};
         rdM_t  = {rd_dstM, rdM};
         rdW_t  = {rd_dstW, rdW};
@@ -84,6 +89,12 @@ module hazard_unit #(
         if (fwd_m && (rdM_t == rs2E_t)) forwardB_selE = RESULT_M;
         else if (fwd_w && (rdW_t == rs2E_t)) forwardB_selE = RESULT_W;
         else forwardB_selE = NO_FORWARD;
+
+        //Op3
+        //no harm even if rs3_en is low
+        if (fwd_m && (rdM_t == rs3E_t)) forwardC_selE = RESULT_M;
+        else if (fwd_w && (rdW_t == rs3E_t)) forwardC_selE = RESULT_W;
+        else forwardC_selE = NO_FORWARD;
 
         //load stalls (lw and flw)
         load_e   = validE && (result_srcE == 2'b01) && (rdE_t != X0);
