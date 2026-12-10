@@ -26,24 +26,84 @@ protected:
         top->data_in = 0;
         top->load = 0;
         top->w_en = 0;
-        // top->rst = 1;
-        // runSimulation(1);
-        // top->rst = 0;
+        top->rst = 1;
+        runSimulation(1);
+        top->rst = 0;
     }
 
     int cycles = 0;
     uint32_t tmp;
+
+    // some helper functions
+    void waitL1d()
+    // wait while the cache is fetching
+    {
+        cycles = 0;
+        while (top->l1d_miss && cycles < max_cycles)
+        {
+            runSimulation(1);
+            cycles++;
+        }
+    }
+
+    void store(uint32_t addr, uint32_t data, uint8_t w_en)
+    {
+        top->data_addr = addr;
+        top->data_in = data;
+        top->w_en = w_en;
+        top->load = 0;
+        top->eval();
+
+        waitL1d();
+        runSimulation(1); // write happens on this edge
+
+
+        top->w_en = 0;
+        top->eval();
+    }
+
+    uint32_t load(uint32_t addr, uint8_t funct3)
+    {
+        top->data_addr = addr;
+        top->funct3 = funct3;
+        top->load = 1;
+        top->eval();
+        waitL1d();
+        tmp = top->data_out; // hit so data_out is already there
+        runSimulation(1);
+        top->load = 0;
+        top->eval();
+        return tmp;
+    }
 };
 
 TEST_F(MemoryTestbench, StoreThenLoadTest)
 {
     // store something and see if we get it back
+    store(0x1000, 0xDEADBEEF, 0b1111);
+    EXPECT_EQ(load(0x1000, 2), 0xDEADBEEF);
+
+    // next word in the same block
+    store(0x1004, 0x12345678, 0b1111);
+    EXPECT_EQ(load(0x1004, 2), 0x12345678);
+    EXPECT_EQ(load(0x1000, 2), 0xDEADBEEF); // still there
 }
 
 TEST_F(MemoryTestbench, SubWordStoresAndLoadsTest)
 {
     // sb and sh then check lb/lbu/lh/lhu sign extend properly
     uint32_t addr = 0x300;
+
+    store(addr, 0x11223344, 0b1111);     // sw
+    store(addr + 1, 0xFFFFFFAB, 0b0001); // sb, only AB should go in
+    store(addr + 2, 0xFFFF8001, 0b0011); // sh
+    // now 0x8001AB44
+
+    EXPECT_EQ(load(addr, 2), 0x8001AB44);     // lw
+    EXPECT_EQ(load(addr + 1, 0), 0xFFFFFFAB); // lb
+    EXPECT_EQ(load(addr + 1, 4), 0x000000AB); // lbu
+    EXPECT_EQ(load(addr + 2, 1), 0xFFFF8001); // lh
+    EXPECT_EQ(load(addr + 2, 5), 0x00008001); // lhu
 }
 
 TEST_F(MemoryTestbench, SecondAccessHitsTest)
