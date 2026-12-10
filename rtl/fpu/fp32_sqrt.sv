@@ -50,9 +50,6 @@ module fp32_sqrt (
     logic signed [ 9:0] exp_e;  // unbiased exponent, made even
     logic               special;  // zero, inf, nan or negative
 
-    assign rem_sft = {rem, rad[51:50]};
-    assign try = {1'b0, r, 2'b01};
-
     always_comb begin
         odd     = !exp_a[0];  // exp_a - 127 is odd when exp_a is even
         exp_e   = exp_a - 10'sd127 - {9'b0, odd};
