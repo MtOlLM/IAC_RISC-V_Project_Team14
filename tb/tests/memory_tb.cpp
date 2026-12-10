@@ -75,6 +75,25 @@ protected:
         top->eval();
         return tmp;
     }
+
+    uint32_t fetch(uint32_t pc)
+    {
+        top->pc = pc;
+        top->fetch = 1;
+        top->eval();
+
+        cycles = 0;
+        while (top->l1i_miss && cycles < max_cycles)
+        {
+            runSimulation(1);
+            cycles++;
+        }
+        tmp = top->instr;
+        runSimulation(1);
+        top->fetch = 0;
+        top->eval();
+        return tmp;
+    }
 };
 
 TEST_F(MemoryTestbench, StoreThenLoadTest)
@@ -139,11 +158,49 @@ TEST_F(MemoryTestbench, DirtyLineSurvivesEvictionTest)
 TEST_F(MemoryTestbench, FetchInstructionTest)
 {
     // fetch from 0xBFC00000 and check against program.hex
+
+    // the whole program.hex, 4 bytes per instruction
+    // little endian 
+    uint32_t program[7] = {
+        0x10000313, // 13 03 00 10
+        0x00000513, // 13 05 00 00
+        0x00000593, // 93 05 00 00
+        0x0005a503, // 03 a5 05 00
+        0x00158593, // 93 85 15 00
+        0xfe659ce3, // e3 9c 65 fe
+        0xfe0318e3  // e3 18 03 fe
+    };
+
+    // go through the program one instruction at a time
+    for (int i = 0; i < 7; i++)
+    {
+        uint32_t pc = PROG_START + i * 4; // each instruction is 4 bytes
+        uint32_t instr = fetch(pc);
+
+        EXPECT_EQ(instr, program[i]);
+    }
 }
 
 TEST_F(MemoryTestbench,MisalignedFlaggedTest)
 {
     // misaligned lw or fetch shuold set the misaligned flag
+    top->data_addr = 0x101;
+    top->funct3 = 2; // lw
+    top->load = 1;
+    top->eval();
+    EXPECT_TRUE(top->l1d_misaligned);
+    EXPECT_FALSE(top->l1d_miss); // shouldnt stall
+
+    top->data_addr = 0x102;
+    top->funct3 = 1; // lh, this one is fine
+    top->eval();
+    EXPECT_FALSE(top->l1d_misaligned);
+
+    top->load = 0;
+    top->pc = PROG_START + 2;
+    top->fetch = 1;
+    top->eval();
+    EXPECT_TRUE(top->l1i_misaligned);
 }
 
 int main(int argc, char **argv)
