@@ -79,7 +79,8 @@ module fp32_mul_wrap (
         .zero_r(zero_r),
         .inf_r (inf_r),
         .nan_r (nan_r),
-        .nv    (nv)
+        .nv    (nv),
+        .frac_p()  // only for the fused multiply-add
     );
 
     fp32_pack u_pack (
