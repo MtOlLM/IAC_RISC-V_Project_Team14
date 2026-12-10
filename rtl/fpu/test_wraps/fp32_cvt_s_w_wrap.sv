@@ -7,7 +7,7 @@ module fp32_cvt_s_w_wrap (
     output logic [31:0] result,
     output logic [ 4:0] fflags
 );
-    //result, ready for the packer
+    //result
     logic               sign_r;
     logic signed [ 9:0] exp_r;
     logic        [25:0] frac_r;
