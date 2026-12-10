@@ -25,7 +25,7 @@ module fp32_add_sub_wrap (
     logic               nan_b;
     logic               snan_b;
 
-    //result, ready for the packer
+    //result
     logic               sign_r;
     logic signed [ 9:0] exp_r;
     logic        [25:0] frac_r;
@@ -35,7 +35,6 @@ module fp32_add_sub_wrap (
     logic               nv;
     logic        [ 4:0] pack_flags;
 
-    /* verilator lint_off PINCONNECTEMPTY */
     fp32_unpack u_unpack_a (
         .x         (a),
         .sign      (sign_a),
@@ -59,7 +58,6 @@ module fp32_add_sub_wrap (
         .is_nan    (nan_b),
         .is_snan   (snan_b)
     );
-    /* verilator lint_on PINCONNECTEMPTY */
 
     fp32_add_sub u_add_sub (
         .sign_a(sign_a),
