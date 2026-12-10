@@ -28,6 +28,7 @@ module hazard_unit #(
     input  logic [               1:0] result_srcE,
     input  logic                      mispredict,
     input  logic                      validE,
+    input  logic                      fpu_busy,       // multi-cycle fp instruction in E
     output logic [               1:0] forwardA_selE,
     output logic [               1:0] forwardB_selE,
     output logic [               1:0] forwardC_selE,
@@ -102,9 +103,10 @@ module hazard_unit #(
         lw_stall = load_e && validD && ((rdE_t == rs1D_t) || (rdE_t == rs2D_t) || (rs3_enD && rdE_t == rs3D_t));
 
         // a freeze holds every stage, so it wins over the load stall and the flushes
-        stallF   = lw_stall || freeze;
-        stallD   = lw_stall || freeze;
-        stallE   = freeze;
+        // a busy fpu holds F, D and E, top sends a bubble into M
+        stallF   = lw_stall || freeze || fpu_busy;
+        stallD   = lw_stall || freeze || fpu_busy;
+        stallE   = freeze || fpu_busy;
         stallM   = freeze;
         stallW   = freeze;
 

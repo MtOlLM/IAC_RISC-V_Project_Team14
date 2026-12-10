@@ -69,7 +69,8 @@ module top #(
     logic up_en, up_taken;
     logic rs1_srcE, rs2_srcE, rs3_enE, rd_dstE, fpu_alu_selE;
     logic [1:0] fused_opcE;
-    logic [DATA_WIDTH-1:0] fpu_outE, ex_outE;
+    logic [DATA_WIDTH-1:0] fpu_outE;
+    logic fpu_busyE;  // fdiv, fsqrt or fma instruction
     logic [2:0] frmE;
     logic [4:0] fflagsE;
     logic [2:0] up_type;
@@ -385,7 +386,7 @@ module top #(
         .wdata    (csr_wdataE),
         .rdata    (csr_rdataE),
         .addr     (immE[11:0]),
-        .fflags_en(validE && fpu_alu_selE && !freeze),              // every valid fp arithmetic instruction 
+        .fflags_en(validE && fpu_alu_selE && !freeze && !fpu_busyE),              // every valid fp arithmetic instruction 
         .fflags_in(fflagsE),
         .frm      (frmE)
     );
@@ -404,6 +405,11 @@ module top #(
     fpu #(
         .DATA_WIDTH(DATA_WIDTH)
     ) FPU (
+        .clk      (clk),
+        .rst      (rst),
+        .en       (validE && fpu_alu_selE),
+        .hold     (freeze),
+        .busy     (fpu_busyE),
         .funct5   (funct5E),
         .funct3   (funct3E),
         .frm      (frmE),
@@ -412,7 +418,7 @@ module top #(
         .b        (forwardBE),
         .c        (forwardCE),
         .c_en     (rs3_enE),
-        .rs2_0    (rs2D[0]),
+        .rs2_0    (rs2E[0]),
         .out      (fpu_outE),
         .fflags   (fflagsE)
     );
@@ -486,7 +492,7 @@ module top #(
         .atomicE    (atomicE),
         .result_srcE(result_srcE),
         .mem_writeE (mem_writeE),
-        .validE     (validE),
+        .validE     (validE && !fpu_busyE),  // bubble into M while the fpu is busy
         .ALU_outM   (ALU_outM),
         .forwardBM  (forwardBM),
         .immM       (immM),
@@ -654,6 +660,7 @@ module top #(
         .result_srcE  (result_srcE),
         .mispredict   (mispredict),
         .validE       (validE),
+        .fpu_busy     (fpu_busyE),
         .forwardA_selE(forwardA_selE),
         .forwardB_selE(forwardB_selE),
         .forwardC_selE(forwardC_selE),
