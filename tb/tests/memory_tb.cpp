@@ -110,13 +110,30 @@ TEST_F(MemoryTestbench, SecondAccessHitsTest)
 {
     // first load should miss, second one shoud hit
     int first = 0, second = 0;
-    // std::cout << "first: " << first << " second: " << second << std::endl;
+
+    load(0x100, 2);
+    first = cycles; // how long it was stuck waiting
+    load(0x100, 2);
+    second = cycles;
+
+    EXPECT_GT(first, 0);  // cold, has to go to main memory
+    EXPECT_EQ(second, 0); // should be in L1d now
 }
 
 TEST_F(MemoryTestbench, DirtyLineSurvivesEvictionTest)
 {
-    // store, kick the line out of the cache, then load it again
-    // TODO how many loads does it take to evict from L2??
+    load(0x40, 2);
+    load(0x50, 2);
+    int l2_hit = cycles;
+
+    store(0x400, 0xCAFEF00D, 0b1111);
+
+    // same set every 0x200, 16 should be enough
+    for (int k = 1; k <= 16; k++)
+        load(0x400 + k * 0x200, 2);
+
+    EXPECT_EQ(load(0x400, 2), 0xCAFEF00D);
+    EXPECT_GT(cycles, l2_hit); // came from main memory
 }
 
 TEST_F(MemoryTestbench, FetchInstructionTest)
