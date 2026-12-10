@@ -1,7 +1,10 @@
-module fp32_add_sub (
+//FW: fraction width, 24 for fadd/fsub, 48 for the fused multiply-add (full product)
+module fp32_add_sub #(
+    parameter int FW = 24
+) (
     input logic               sign_a,
     input logic signed [ 9:0] exp_a,
-    input logic        [23:0] frac_a,
+    input logic   [FW-1:0] frac_a,
     input logic               zero_a,
     input logic               inf_a,
     input logic               nan_a,
@@ -9,7 +12,7 @@ module fp32_add_sub (
 
     input logic               sign_b,
     input logic signed [ 9:0] exp_b,
-    input logic        [23:0] frac_b,
+    input logic   [FW-1:0] frac_b,
     input logic               zero_b,
     input logic               inf_b,
     input logic               nan_b,
@@ -33,28 +36,28 @@ module fp32_add_sub (
     logic               swap;  // swap if a is smaller than b
     logic               sign_x;
     logic signed [ 9:0] exp_x;
-    logic        [23:0] frac_x;
+    logic        [FW-1:0] frac_x;
     logic               sign_y;
     logic signed [ 9:0] exp_y;
-    logic        [23:0] frac_y;
+    logic        [FW-1:0] frac_y;
     logic               eff_sub;  // the magnitudes are actually subtracted
     logic               inf_inf;  // inf - inf
 
-    //aligned fractions, 24+3 bits
-    //24+2 bits are required by packer for rounding
+    //aligned fractions, FW+3 bits
+    //24+2 bits are required by packer for rounding, the rest of the bits only make sticky
     //1 extra bit is needed because:
     //1. exp diff = 0,1,2: all bits fit in 26 bits
     //2. exp diff >= 3: the first bit may become 0
     //                  but the second bit is promised to be 1
     //                  so left shift only by 1
     //                  one extra bit makes sure the 26th bit is correct after shifting
-    logic        [26:0] x_ext;
-    logic        [26:0] y_ext;
-    logic        [26:0] y_sft;
+    logic        [FW+2:0] x_ext;
+    logic        [FW+2:0] y_ext;
+    logic        [FW+2:0] y_sft;
     logic               remain;  // any '1' shifted out of y
-    logic        [27:0] sum;
-    logic        [26:0] dif;
-    logic        [26:0] nrm;
+    logic        [FW+3:0] sum;
+    logic        [FW+2:0] dif;
+    logic        [FW+2:0] nrm;
 
     always_comb begin
         int d;  // exponent difference
@@ -91,19 +94,19 @@ module fp32_add_sub (
         //first '1' of the difference
         //a shift of more than 1 only happens when d <= 1, then remain is 0 and dif is exact
         p        = -1;
-        for (int i = 0; i <= 26; i++) if (dif[i]) p = i;
-        lz = 26 - p;
+        for (int i = 0; i <= FW + 2; i++) if (dif[i]) p = i;
+        lz = FW + 2 - p;
 
         zero_r = 1'b0;
         sign_r = sign_x;
-        nrm    = 27'b0;
+        nrm    = '0;
         if (!eff_sub) begin
             //if the sum > 2, the bit shifted out goes to remain
-            if (sum[27]) begin
-                frac_r = {sum[27:3], |sum[2:0]};
+            if (sum[FW+3]) begin
+                frac_r = {sum[FW+3-:25], |sum[FW-22:0]};
                 exp_r  = exp_x + 10'sd1;
             end else begin
-                frac_r = {sum[26:2], |sum[1:0]};
+                frac_r = {sum[FW+2-:25], |sum[FW-23:0]};
                 exp_r  = exp_x;
             end
             //both zero with the same sign: keep the sign
@@ -118,7 +121,7 @@ module fp32_add_sub (
             //shift the leading one up
             //unchanged if normalised already
             nrm    = dif << lz;
-            frac_r = {nrm[26:2], |nrm[1:0]};
+            frac_r = {nrm[FW+2-:25], |nrm[FW-23:0]};
             exp_r  = 10'(exp_x - lz);
         end
 
