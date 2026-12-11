@@ -117,7 +117,7 @@ Both regions live in `main_memory.sv` and are reached through the caches, so ins
 
 These choices affect several modules at once, so they are described here and referenced below.
 
-**Valid bits** Every pipeline register carries a `valid` bit. A flush or stall bubble clears `valid`. Anything with a side effect (register write, memory write, CSR write, predictor update, `minstret`) is ANDed with the stage's `valid`, so a bubble can never change architectural state even if its other fields hold stale values.
+**Valid bits** Every pipeline register carries a `valid` bit. A flush or stall bubble clears `valid`. Anything with a side effect (register write, memory write, CSR write, predictor update, `minstret`) is ANDed with the stage's `valid`.
 
 **Branches resolve in Execute.** The BPU predicts in Fetch. `branch_unit` computes the real outcome in E and compares it with the prediction carried down the pipe. On a mismatch the PC is redirected to `up_target` and D and E are flushed: a misprediction costs 2 cycles, a correct prediction costs nothing.
 
@@ -315,7 +315,7 @@ Martin initially considered implementing a very complex branch predictor: a tour
 
 Desmet, Veerle & Eeckhout, Lieven & De Bosschere, Koen. (2004). Evaluation of the Gini‐index for Studying Branch Prediction Features. AIP Conference Proceedings. Figure 5 
 
-Complex predictors need a lot of memory and other hardware but the improvement in accuracy is little. The loss of a misprediction in a five-stage pipelining is only 2-3 cycles and it is not worth it. So we settled on bimodal predictor at the end. Every entry only needs two bits so the momory cost is faily cheap, that's why we chose 256 entries so statistically every branch instrucition is very likely to get an unique entry.
+Complex predictors need a lot of memory and other hardware but the improvement in accuracy is little. The loss of a misprediction in a five-stage pipelining is only 2 cycles and it is not worth it. So we settled on bimodal predictor at the end. Every entry only needs two bits so the momory cost is faily cheap, that's why we chose 256 entries so statistically every branch instrucition is very likely to get an unique entry.
 
 #### `branch_predictor/ras.sv`
 16-entry return address stack, implemented as a circular buffer so an overflow silently overwrites the oldest entry instead of breaking. 
@@ -449,3 +449,268 @@ Computes the CSR write value from the old value: `csrrw` writes the source, `csr
 ---
 
 
+
+### Floating-point unit
+
+The FPU sits in E alongside the ALU. Operands arrive through the forwarding muxes (A, B, and C). The datapath is split into small blocks that all share one internal format, so rounding is implemented once for floating point output. This implementation is built based on Martin's personal project of a [fp16-fpu](https://github.com/MtOlLM/FP16-FPU).
+
+**Reference specification** This FPU implementation follows [IEEE 754](https://ieeexplore.ieee.org/document/8766229) (IEEE Standard for Floating-Point Arithmetic).
+
+All F extension instructions are implemented:
+![F extension](statements/pics/F_ext.png)
+Except for FLW and FSW which are memory load and save for floating point registers, all other instructions are processed within the FPU.
+
+Shared design decisions:
+
+- **Overall dataflow:** All three oprands are unpacked by three `fp32_unpack` modules and passed to different arithmetic units. And the selected result is passed to `fp32_pack` for rounding and normalisation.
+- **Internal format** (between unpack and pack): a `sign` bit, a signed 10-bit **biased** `exp` because exponent can go up to $254-(-22)+127 = 403$ in division so 10 bits are needed for signed `exp`, and a 24-bit `fraction` with the explicit leading one, plus `zero/inf/nan/subnorm/snan` flags. The normalised fraction passed to `fp32_pack` is 26-bit with two extra bits for rounding.
+- **Subnormals are normalised at unpack time.** The exponent is allowed to go below 1 (hence 10 signed bits), so no arithmetic unit needs special subnormal route, the packer denormalises at the end if needed.
+- **fp rounding happens once, in `fp32_pack`,** for all five modes (RNE, RTZ, RDN, RUP, RMM). The rounding mode is `funct3` (only for instructions need output rounding), or `frm` when `funct3 = 111`.
+- **NaN arithmetic results are the canonical NaN `0x7FC00000`**, as RISC-V requires. `fsgnj` and `fmv` are bit operations and may output different NaN.
+![canonical_NaN](statements/pics/Canonical_NaN.png)
+RISC-V Instruction Set Manual v2.2, Page 48
+
+- **Tininess is detected after rounding**, the RISC-V choice, which sets `UF` correctly at the boundary of the normal range. [IEEE 754](https://ieeexplore.ieee.org/document/8766229) allows either before or after rounding. Arm chooses before rounding and that's why the UF flag is computed separately in the testbench.
+![tininess](statements/pics/tininess_RV.png)
+- **Iterative divide and square root** (one result bit per cycle) instead of a large combinational array, it is much smaller with a low delay.
+- **A "real" fused multiply-add**: the full 48-bit product is added to `c` before any rounding, so there is only one rounding step instead of rounding twice after each step, as the [IEEE 754](https://ieeexplore.ieee.org/document/8766229) requires in Sectionn 5.4.1: 
+> fusedMultiplyAdd should be computed as if with unbounded range and precision and rounding only once at the end
+
+#### `fpu/fpu.sv`
+Top of the FPU. Decodes `funct5`, `funct3`, `fused_opc` and `c_en`, starts the multi-cycle units, chooses which unit feeds the packer, and implements the operations that need no rounding directly on the raw bits:
+- `fsgnj/fsgnjn/fsgnjx`: the result has the exponent and significand of rs1, and the sign bit is the sign bit of rs2(fsgnj), the negation of the sign bit of rs2(fsgnjn) or the XOR of the sign bits of rs1 and rs2(fsgnjx).
+```SystemVerilog
+FSGNJ:
+    case (funct3)
+        3'b000:  out = {b[DATA_WIDTH-1], a[DATA_WIDTH-2:0]};
+        3'b001:  out = {~b[DATA_WIDTH-1], a[DATA_WIDTH-2:0]};
+        3'b010:  out = {a[DATA_WIDTH-1] ^ b[DATA_WIDTH-1], a[DATA_WIDTH-2:0]};
+        default: ;
+    endcase
+``` 
+- `fmv.x.w`, `fmv.w.x`: move bit pattern without changing between floating point and integer register file.
+- `fmin/fmax`: `-0 < +0`; if one input is NaN the other is returned, if both are NaN the canonical NaN), NV for signalling NaN
+
+![MIN_MAX](statements/pics/MIN_MAX_0.png)
+And the code shows the priority of the sign bit:
+
+```SystemVerilog
+//order by sign, then by magnitude (reversed for negatives), -0 < +0
+if (a[31] != b[31]) a_lt_b = a[31];
+else if (a[31]) a_lt_b = a[30:0] > b[30:0];
+else a_lt_b = a[30:0] < b[30:0];
+
+//......
+
+FMIN_MAX: begin
+    //both NaN: canonical NaN, one NaN: the other operand
+    if (nan_a && nan_b) out = CANONICAL_NAN;
+    else if (nan_a) out = b;
+    else if (nan_b) out = a;
+    else if (funct3 == 3'b000) out = a_lt_b ? a : b;  // fmin
+    else out = a_lt_b ? b : a;  // fmax
+    fflags = {snan_a || snan_b, 4'b0};
+end
+```
+
+- `feq/flt/fle`: `+0 == -0`, any NaN compares false; `feq` signals NV only for sNaN, `flt/fle` set NV for any NaN
+
+It is mentioned in the fmin/fmax section of the RISC-V manual:
+> For the purposes of these instructions **only**, the value −0.0 is considered to be less than the value +0.0. 
+
+And the RISC-V spec references the [IEEE 754](https://ieeexplore.ieee.org/document/8766229) standard comparison:
+![FCMP_RISC-V](statements/pics/RV_FCMP.png)
+
+In section 5.11 of [IEEE 754](https://ieeexplore.ieee.org/document/8766229), it specifies that the signs shall be ignored when both values are zeros during comparison.
+
+- `fclass` (10-bit class output with exactly one bit set)
+
+![Fclass](statements/pics/Fclass.png)
+
+**Ports**: `en` (valid FP instruction in E), `hold` (pipeline freeze), `busy` (stall request), operands `a/b/c`, `rs2_0` (bit 0 of `rs2`, which selects the unsigned conversions), `out`, `fflags`. `busy` is the OR of the three multi-cycle units' busy signals.
+
+#### `fpu/fp32_unpack.sv`
+Splits an IEEE single precision floating point number into the internal format and classifies it: `is_zero`, `is_subnorm`, `is_inf`, `is_nan`, `is_snan`. Subnormals are normalised by finding the leading one and adjusting the exponent.
+
+#### `fpu/fp32_pack.sv`
+- Rounds and packs the internal format back into IEEE single and produces `OF`, `UF` and `NX`.
+- Handles NaN, infinity and zero first, then overflow before rounding (to infinity or the largest finite number, depending on the rounding mode and sign), then subnormal results (shifting right and folding everything shifted out ORed into the remainder bit), then rounding.
+- Tininess detection after rounding as if the exponent is unbounded
+The edge case for tininess detection is the normalised greatest subnormal number, so a separate rounding is carried out on the raw 24-bit fraction:
+```SystemVerilog
+case (rm)
+    RNE: begin
+        inc = frac_sft[1] && (frac_sft[0] || frac_sft[2]);
+        inc_unbound = frac[1] && (frac[0] || frac[2]);
+    end
+    RTZ: begin
+        inc = 1'b0;
+        inc_unbound = 1'b0;
+    end
+    RDN: begin
+        inc = sign && inexact;
+        inc_unbound = sign && (frac[0] || frac[1]);
+    end
+    RUP: begin
+        inc = !sign && inexact;
+        inc_unbound = !sign && (frac[0] || frac[1]);
+    end
+    RMM: begin
+        inc = frac_sft[1];
+        inc_unbound = frac[1];
+    end
+    default: begin  // default is RNE(000) according to the spec
+        inc = frac_sft[1] && (frac_sft[0] || frac_sft[2]);
+        inc_unbound = frac[1] && (frac[0] || frac[2]);
+    end
+endcase
+
+mag    = {exp_pre, frac_sft[24:2]} + 31'(inc);
+
+// tininess is detected after rounding, anything not in normalised range is tiny
+// the definition of tininess is based on the raw fraction as if the exponent range were unbounded
+tiny   = (exp < 0) || (exp == 0 && !((&frac[24:2]) && inc_unbound));
+```
+All the information about flags and rounding can be found in [IEEE 754](https://ieeexplore.ieee.org/document/8766229) Section 7 and Section 4.3 respectively. There are too many details to mention one by one.
+
+#### `fpu/fp32_add_sub.sv`
+`fadd.s` / `fsub.s`. 
+- Orders the operands by magnitude, aligns the smaller one with the shifted-out bits ORed into a remainder bit
+- Adds or subtracts, and normalises.
+- Exact zero results are `+0`, or `-0` in round-down mode. `inf - inf` is NaN with NV.
+- The fraction width is a parameter (`FW`): 24 for normal add/sub, 48 when reused by `fp32_fma` for the full-width product.
+
+The comment in the file explains why `FW + 3` bits of alignment are enough for correct rounding:
+```SystemVerilog
+//aligned fractions, FW+3 bits
+//24+2 bits are required by packer for rounding
+//1 extra bit is needed because:
+//1. exp diff = 0,1,2: all bits fit in 26 bits
+//2. exp diff >= 3: the first bit may become 0
+//                  but the second bit is promised to be 1
+//                  so left shift only by 1
+//                  one extra bit makes sure the 26th bit is correct after shifting
+```
+
+#### `fpu/fp32_mul.sv`
+`fmul.s`
+- Combinational 24 x 24 significand multiply
+- Exponent sum with the bias removed, and a one-bit normalisation when the result is greater than 2.
+- `inf * 0` is NaN with NV set.
+- It also outputs the unrounded 48-bit product (`frac_p`) for the FMA.
+
+#### `fpu/fp32_div.sv`
+`fdiv.s`. Iterative division
+- Divide by shift and subtract. Essentially a long division.
+- One quotient bit per cycle, 26 bits (24 significand + 2 more for rounding), plus a start cycle.
+- FSM `IDLE -> DIVIDE -> DONE`. Special operands (zero, inf, NaN) skip straight to `DONE`.
+- `x/0` is infinity with DZ (only when `x` is finite and non-zero), `0/0` and `inf/inf` are NaN with NV.
+- `hold` keeps the result in `DONE` while the pipeline is frozen (L1 miss).
+
+#### `fpu/fp32_sqrt.sv`
+`fsqrt.s`. Iterative square root
+- One result bit per cycle, 26 bits plus start cycle.
+- The exponent is made even first (odd exponents shift the radicand by one bit) so the result exponent is simply half.
+- Negative non-zero inputs (including `-inf`) give NaN with NV, and `sqrt(-0) = -0` as [IEEE 754](https://ieeexplore.ieee.org/document/8766229) requires.
+
+
+The method for taking square root is not that obvious compared to the previous three. Consider taking square root of a binary number N with 2k bits(a leading 0 can be added if it has an odd number of bits):
+
+1. Pair bits of N so N becomes k pairs of binary digits with each pair has a combined value in [0,3]. Essentially change N to quaternary (base 4).
+2. Now $\sqrt{N}$ can be written as $\sqrt{N} = \sqrt{\sum\limits^k_{i=1}4^{i-1}P_i }$
+3. The most significant j bits of the result is then $\left \lfloor 2^{-k+j} \sqrt{N}\right \rfloor = \left \lfloor 2^{-k+j}\sqrt{\sum\limits^k_{i=1}4^{i-1}P_i }\right \rfloor = \left \lfloor \sqrt{\sum\limits^k_{i=1}4^{i-k+j}P_i }\right \rfloor = \left \lfloor \sqrt{\sum\limits^{k-1}_{i=k-j}4^{i-k+j}P_i+\sum\limits^{k-j-1}_{i=1}4^{i-k+j}P_i }\right \rfloor$ 
+4. The second sum: $\sum\limits^{k-j-1}_{i=1}4^{i-k+j}P_i \le 3\sum\limits^{k-j-1}_{i=1}4^{i-k+j} = 3\times \frac{4^{1-k+j}-4\times 4^{-1}}{1-4} = 1-4^{1-k+j}\lt1$. So the most significant j bits of the result only depends on top j $P_ks$.
+5. The $(j+1)^{th}$ bit of the result can either be 0 or 1 and if it is 1, $(2R_j+1)^2 \le4N_j+P_{j+1}$, where $R_j$ is the partial result of the top j bits and $N_j$ is the sum of top n $P_i$, otherwise the next bit is 0.
+6. Expand the square and write $N_k$ as $(R_j^2 + \text{remainder})$, $4R_j^2+ 2R_j+1\le4R_j^2+4\text{ remainder}+P_{k-j}$.
+7. The square terms cancels and the test is then $2R_j+1\le4\text{ remainder}+P_{k-j}$, this is very easy to implement as $2R_j+1$ is left shifting $R_j$ by 1 bit and add one and $\text{ remainder}+P_{k-j}$ is left shifting the remainder by 2 bits and add $P_{k-j}$. Both operations are just concatenation.
+8. The new remainder then is $(4\text{ remainder}+P_{k-j}-2R_j-1)$ if the inequality holds or $(4\text{ remainder}+P_{k-j})$ if it doesn't.
+9. Repeat this process and the result can be calculated bit by bit.
+
+```SystemVerilog
+
+rem_sft = {rem, rad[51:50]};
+try     = {1'b0, r, 2'b01};
+
+//...
+
+ROOT: begin
+    //try to subtract 4r + 1
+    if (rem_sft >= try) begin
+        rem <= 27'(rem_sft - try);
+        r   <= {r[24:0], 1'b1};
+    end else begin
+        rem <= 27'(rem_sft);
+        r   <= {r[24:0], 1'b0};
+    end
+    rad   <= {rad[49:0], 2'b00};
+    count <= count - 5'd1;
+    if (count == 5'd1) state <= DONE;
+end
+```
+
+
+#### `fpu/fp32_fma.sv`
+The four fused instructions. 
+- It registers the full product from `fp32_mul` and the third operand, then adds them with a 48-bit `fp32_add_sub` in the next cycle, so a fused instruction takes 2 cycles (one stall).
+- `fused_opc[1]` negates the product and `fused_opc[0]` negates `c`, which gives `fmadd`, `fmsub`, `fnmsub` and `fnmadd` from one datapath. And fused_opc is just `opcode[3:2]`.
+- NV covers `inf * 0`, `inf - inf` and signalling NaN inputs.
+
+#### `fpu/fp32_cvt_s_w.sv`
+`fcvt.s.w` / `fcvt.s.wu`.
+- Takes the absolute value, finds the leading one and produces the internal format, so the shared packer does the rounding.
+
+#### `fpu/fp32_cvt_w_s.sv`
+`fcvt.w.s` / `fcvt.wu.s`.
+- Does its own rounding to an integer in all five modes (the packer only rounds to float).
+- Out-of-range values, infinities and NaN saturate and set NV, with NaN treated as positive infinity, as the RISC-V spec defines. NX is set only for an in-range inexact result.
+
+The input comes from fp32_unpack as a normalised 24-bit significand frac_a and a biased exponent. With the unbiased exponent e = exp_a − 127, the value is frac_a · 2^(e−23). The unit shifts {frac_a, 9'b0} right by (31 − e) into a 33-bit window w. The top 32 bits are the integer part and the lowest bit is the half bit, the first bit after the binary point. Any bits of frac_a that fall below the window are ORed into the remainder bit. The unit handles two cases without shifting:
+
+- e ≥ 32: the magnitude is at least 2³², which is too large for any 32-bit integer, so `big` is set.
+- e < −1: the magnitude is below 0.5, so the integer part and half bit are 0 and only the remainder bit is set.
+
+---
+
+#### `fpu/test_wraps/*_wrap.sv`
+`fp32_add_sub_wrap`, `fp32_mul_wrap`, `fp32_div_wrap`, `fp32_sqrt_wrap`, `fp32_fma_wrap`, `fp32_cvt_s_w_wrap`, `fp32_cvt_w_s_wrap`. Each wires `fp32_unpack -> unit -> fp32_pack` exactly as `fpu.sv` does, with plain 32-bit inputs and outputs, so every unit can be tested on IEEE bit patterns in isolation. They are not part of the CPU.
+
+---
+
+### Pipeline registers
+
+All four are plain clocked registers with a synchronous reset, a hold input and (where needed) a flush. They carry data, control signals and the `valid` bit.
+
+#### `pipeline_regs/fetch_decode_reg.sv`
+F to D: instruction, PC, PC+4 and the prediction (`pred_taken`, `pred_target`, `ras_ptr`). `flushD` (misprediction) clears the instruction to `0`, which decodes to no control signals, with `valid = 0`. `stallD` holds it.
+
+#### `pipeline_regs/decode_execute_reg.sv`
+D to E: the three register operands, PC, PC+4, immediate, register names, `funct3`, `funct5`, every control signal and the prediction. `flushE` (misprediction or load-use bubble) wins over `stallE` (freeze or FPU busy).
+
+#### `pipeline_regs/execute_memory_reg.sv`
+E to M: the E result (ALU, FPU or CSR), the forwarded store data (`forwardBE`, so stores see forwarded values), immediate, PC+4, `rd`, `rs2` (the atomic unit checks `rs2 == 0` for `lr.w`), `funct3`, `funct5` and the control signals. `top` feeds `.validE()` with `validE && !fpu_busyE`, which is how to bubble M during multi-cycle FPU operations. Only `stallM`, no flush.
+
+#### `pipeline_regs/memory_writeback_reg.sv`
+M to W: ALU result, memory/atomic result, immediate, PC+4, `rd`, `reg_write`, `rd_dst`, `result_src` and `valid`. Only `stallW`, no flush.
+
+---
+
+### Hazard unit
+
+#### `hazard_unit.sv`
+Combinational. Produces every stall, flush and forwarding select.
+
+- **`freeze = l1i_miss || l1d_miss`**: stalls the whole pipeline when a cache misses.
+- **Tagged register names** for integer and FP registers. Integer and FP registers are both 5-bit indices. Inside the hazard unit each name gets a sixth bit ({is_fp, index}) so that, for example, x3 and f3 are never confused when deciding on forwarding or stalls.
+- **Forwarding** (`forwardA/B/C_selE`): forward from M if the M instruction is valid, writes a register, its tagged `rd` is not `x0`, and it matches the tagged source; otherwise from W under the same conditions. `forwardC` is for the FMA's `rs3` and is harmless when `rs3_en` is low because the value is unused.
+- **Load-use stall**: when a load (`result_src == MEM_OUT`: `lw`, `flw` and atomics) in E writes a register that the valid instruction in D reads (including `rs3` when `rs3_en`), F and D stall and a bubble is put into E.
+- **FPU busy**: F, D and E stall; `top` sends bubbles into M by `valid`.
+- **Flushes**: `flushD = mispredict`; `flushE = mispredict || (load-use stall && !freeze)`. `mispredict` is already gated by `!freeze` in `branch_unit`, so no flush happens during a freeze.
+
+---
+
+### Small building blocks
+
+#### `muxs/mux.sv`, `muxs/mux4.sv`
+Parameterised 2:1 and 4:1 multiplexers (`DATA_WIDTH`, default 32). Used for every datapath selection in `top` so that the schematic stays readable.
+
+---

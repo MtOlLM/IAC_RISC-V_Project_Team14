@@ -44,7 +44,7 @@ module fp32_add_sub #(
     logic               inf_inf;  // inf - inf
 
     //aligned fractions, FW+3 bits
-    //24+2 bits are required by packer for rounding, the rest of the bits only make sticky
+    //24+2 bits are required by packer for rounding
     //1 extra bit is needed because:
     //1. exp diff = 0,1,2: all bits fit in 26 bits
     //2. exp diff >= 3: the first bit may become 0
