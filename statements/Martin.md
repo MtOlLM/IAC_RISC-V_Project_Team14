@@ -7,7 +7,7 @@
 
 ## 1. Overview of my role
 
-I acted as the integrator for the project. As well as designing several units myself, I merged the team's branches and kept the main design building and passing tests as it grew from a basic single-cycle RV32I core into a five-stage pipelined RV32IMAF processor.
+I acted as the integrator for the project. As well as designing several units myself, I merged the team's branches and kept the main design building and passing tests as it grew from a basic single-cycle RV32I core into a five-stage pipelined RV32IMAF_Zba processor.
 
 My main design contributions, in the order I made them:
 
@@ -22,7 +22,9 @@ My main design contributions, in the order I made them:
 My main testing contributions:
 
 1. The f1 assembly with peudo random number generator based on Sonia's hard-coded delay version
-1. Testbench for all the modules I built above
+1. Testbench of displaying sine wave on Vbuddy with full RV32I
+1. Testbench for M extension ALU
+1. Testbench for branch predictor
 1. Testbench for all the arithmetic instructions in RV32IM
 1. Testbench for all non-arithmetic instructions in RV32I
 1. Testbench for all floating point instructions in F extension
