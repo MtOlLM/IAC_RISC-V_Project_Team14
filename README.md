@@ -743,18 +743,15 @@ bash run_atomic.sh                                  # the atomic tests (from tb/
 
 **`doit.sh`** works out which RTL module to test from the file name: it strips `_tb.cpp` and then everything from the first `-`. So `alu-m_tb.cpp` tests `alu`, `fp32_div_wrap_tb.cpp` tests `fp32_div_wrap`, and every `top-*_tb.cpp` tests `top`. (`verify.cpp` and `sine_verify.cpp` are special-cased to `top`) It finds that module anywhere under `rtl/`, passes every `rtl/` subfolder to Verilator with `-y`, builds with `-Wall --trace`, links GoogleTest, runs the binary, and prints a pass/fail summary.
 
-Running `./doit.sh` with no arguments runs every `tests/*.cpp`. That includes the legacy and Vbuddy testbenches listed below, so it is better to name the testbenches you want.
+Running `./doit.sh` with no arguments runs every `tests/*.cpp`. That includes Vbuddy testbenches listed below, so it is better to name the testbenches you want.
 
 **`compile.sh <file>`** assembles a `.s`/`.S` file (or compiles a `.c` file at `-O0`) for `rv32imaf_zicsr_zba`, links it at `0xBFC00000`, and writes the bytes to `tb/program.hex`, one byte per line, ready for `$readmemh`. It also writes a disassembly `<name>.dis` into `tb/`. CPU testbenches call it themselves before the model is built, so you never need to run it by hand for them.
 
 **`run_atomic.sh`** builds the atomic program and both atomic testbenches in a temporary folder (so the shared `program.hex` is not touched) and prints the folder with the build logs and waveforms.
 
-**Waveforms**: testbenches that derive from `BaseTestbench` write one VCD per test case to `tb/vcds/<Suite>_<Test>.vcd`. The older standalone testbenches (`verify.cpp`, `top-f1_run.cpp`, `top-pdf_tb.cpp`) write `tb/waveform.vcd`.
-
 **Shared headers**:
 - `tests/base_testbench.h`: GoogleTest fixture that creates the Verilator context, the model and the VCD file for each test, and calls `initializeInputs()`.
 - `tests/testbench.h`: adds `runSimulation(cycles)` (toggles `clk`, evaluates, dumps) and `compile(program)` for clocked designs. Combinational designs use `BaseTestbench` directly because they have no `clk`.
-- `tests/vbuddy.cpp`: the course's Vbuddy driver, included by the two Vbuddy testbenches.
 
 ---
 
@@ -771,10 +768,10 @@ Running `./doit.sh` with no arguments runs every `tests/*.cpp`. That includes th
 | `top-zba_tb.cpp` | `asm/zba.s` | `sh1add`, `sh2add`, `sh3add`, used back to back so forwarding is exercised. Expects `a0 = 390`. | `./doit.sh tests/top-zba_tb.cpp` |
 | `top-atomic_cpu_tb.cpp` | `asm/atomic.S` | Every AMO's result and memory update (including min/max signed vs unsigned edge cases), LR/SC success and failure, reservation cleared by stores and AMOs, register corner cases and ordering. `a0 = 1` means pass, `-1` means a check in the program failed. It then runs a misaligned `amoadd.w` and checks that `l1d_misaligned` rises and the CPU keeps running. | `./run_atomic.sh` |
 | `top-f1_run.cpp` | `asm/f1_rand.S` | F1 starting-lights demo on Vbuddy. Checks that `a0` goes through the light sequence `1, 3, 7, ..., 255, 0` five times and shows it on the Vbuddy bar. Needs a connected Vbuddy. | `./doit.sh tests/top-f1_run.cpp` |
-| `top-pdf_tb.cpp` | `asm/5_pdf.s`, needs to set `DATA_FILE = "pdfs/*.mem"` in `top`| PDF demo: the program builds a histogram of the byte data at `0x10000` and outputs the 256 bins through `a0`, which the testbench plots on Vbuddy (and checks each value is at most 255). Needs a connected Vbuddy.| `./doit.sh tests/top-pdf_tb.cpp` |
+| `top-pdf_tb.cpp` | `asm/5_pdf.s`, needs to set `DATA_FILE = "pdfs/*.mem"` in `top`| PDF demo: the program builds a histogram of the byte data at `0x10000` and outputs the 256 bins through `a0`, which the testbench plots on Vbuddy (and checks each value is at most 255). Needs a connected Vbuddy. Set `CYCLE = 1` for triangle and `CYCLE = 5` for other two to get appropriate horizontal scaling| `./doit.sh tests/top-pdf_tb.cpp` |
 | `verify.cpp` | it compiles four sample tests in asm | Need to manually change the assembly file name to compile and the expected value| `./doit.sh tests/verify.cpp` |
 
-All CPU tests compile the assembly it needs in `main()`. `top-arith_tb.cpp` and `top-pdf_tb.cpp` need to set the `DATA_FILE` parameter in `top` so the correct file is loaded into data memory.
+`top-arith_tb.cpp` and `top-pdf_tb.cpp` need to set the `DATA_FILE` parameter in `top` so the correct file is loaded into data memory.
 
 #### Unit tests
 
@@ -796,7 +793,7 @@ All CPU tests compile the assembly it needs in `main()`. `top-arith_tb.cpp` and 
 | `fp32_cvt_s_w_wrap_tb.cpp` | `fp32_cvt_s_w_wrap` | Powers of two, small values, random values and examples, signed and unsigned, all rounding modes. | `./doit.sh tests/fp32_cvt_s_w_wrap_tb.cpp` |
 | `fp32_cvt_w_s_wrap_tb.cpp` | `fp32_cvt_w_s_wrap` | Floats near the integer range limits, random floats, special values and examples, checking saturation, NV and NX. | `./doit.sh tests/fp32_cvt_w_s_wrap_tb.cpp` |
 
-All the FP unit tests compute flags in their own model rather than reading them from the host, because Arm hosts (Apple Silicon) detect tininess before rounding while RISC-V (and x86) detect it after, so `UF` would otherwise differ between laptops.
+All the FP unit tests compute flags in their own model rather than reading them from the host, because Arm (Apple Silicon) detect tininess before rounding while RISC-V (and x86) detect it after, so `UF` would otherwise differ between laptops.
 
 ### Generators, programs and data files
 
@@ -807,5 +804,21 @@ All the FP unit tests compute flags in their own model rather than reading them 
 | `asm/arith.s`, `asm/rv32f.s`, `asm/zicsr.s`, `asm/zba.s`, `asm/atomic.S`, `asm/gen_rv32i_non_arith.s` | Programs for the CPU tests above. |
 | `asm/f1_rand.S`, `asm/f1_norand.S`, `asm/5_pdf.s`| Demo programs: F1 lights with and without the random delay, PDF histogram |
 |`asm/program.S` |used by `memory_tb.cpp` for fetch testing|
-| `asm/1_addi_bne.s` ... `asm/zero_and_upper_imm.s` | Early small programs from the single-cycle stage. |
+| `asm/1_addi_bne.s` ... | Early small programs from the single-cycle stage. |
 | `pdfs/*.mem` | Data for the sine and PDF demos. |
+
+### Photos and videos for Vbuddy tests
+
+#### F1:
+![F1 video](statements/pics/F1.mp4)
+
+#### PDFs
+
+Gaussian, CYCLE = 5:
+![Gaussian](statements/pics/gaussian_CYCLE5.jpeg)
+
+Noisy, CYCLE = 5:
+![Noisy](statements/pics/noisy_CYCLE5.jpeg)
+
+Triangle, CYCLE = 1:
+![Triangle](statements/pics/triangle_CYCLE1.jpeg)

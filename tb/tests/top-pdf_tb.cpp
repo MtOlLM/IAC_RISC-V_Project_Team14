@@ -68,12 +68,11 @@ protected:
     }
 };
 
-// select wave you want from reference folder
-// put into tb folder, and rename as data.hex
+
 TEST_F(cpuTest, pdfTest)
 {
     const int BUILD_CYCLES = 500'000;
-    const int CYCLES = 1; // per sample
+    const int CYCLES = 5; // per sample
     const int NO_SAMPLES = 256 * 4;
 
     run(BUILD_CYCLES);
