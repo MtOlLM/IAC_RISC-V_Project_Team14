@@ -67,7 +67,7 @@ Section 4 describes how I used AI tools for each of these. And the design decisi
 - Integrated the BPU into the pipeline:
   - branch resolution moved into the Execute stage
   - a PC recovery path for mispredictions
-  - reused the adder in ALU for branch target
+  - a separate adder for branch target
   - bit 0 of `jalr` targets cleared, as the spec requires
 - Made the register file synthesisable by resetting it on the falling edge of clk. This aligned with the timing of a normal regfile write.
  

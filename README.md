@@ -1,4 +1,4 @@
-# RISC-V 32IMAF
+# RISC-V 32IMAF_Zba
 **Team 14, ELEC50010 Instruction Architectures and Compilers**
 **Project:** pipelined RV32IMAF processor with branch prediction, a two-level cache hierarchy, Zicsr and Zba
 
@@ -188,6 +188,29 @@ Pure combinational main decoder. Inputs are `opcode`, `funct3`, instruction bits
 
 Design decisions:
 - **`ALU_ctrl` is mostly a concatenation of instruction bits**, so the decoder has almost no per-instruction logic. R-type uses `{funct7[0], funct7[5], funct3}`; when `funct7[4]` is set (only Zba uses it) bit 3 comes from `funct7[4]` instead, which lands `sh1add/sh2add/sh3add` on spare encodings of `alu_i`. `funct7[0]` selects the M unit. I-type uses `{00, funct3}` and only right shifts copy bit 30.
+
+Encodings:
+![arithmetic instructions I](statements/pics/arith_I.png)
+![SH1ADD](statements/pics/SH1ADD.png)
+![SH2ADD](statements/pics/SH2ADD.png)
+![SH3ADD](statements/pics/SH3ADD.png)
+```SystemVerilog
+OPTYPE_R: begin
+    reg_write = TRUE;
+    if (funct7_4 == 1) begin
+        ALU_ctrl = {funct7_0, funct7_4, funct3};
+    end else begin
+        ALU_ctrl = {funct7_0, funct7_5, funct3};
+    end
+end
+OPTYPE_I: begin
+    reg_write  = TRUE;
+    ALU_src[2] = TRUE;
+    ALU_ctrl   = {2'b00, funct3};
+    // Only right shifts use instruction bit 30.
+    if (funct3 == 3'b101) ALU_ctrl[3] = funct7_5;
+end
+```
 - `lui` writes the immediate directly (`result_src = IMM`) instead of going through the ALU, and `jal` computes its target in the ALU as PC + imm.
 - Atomics set `load` so L1d looks the address up (and handles misses) exactly like a load, set `result_src = MEM_OUT` so the hazard unit treats them like loads for load-use stalls, and use a zero immediate so the ALU passes `rs1` through as the address.
 - FP instructions that move data between the files (`fcvt.w.s`, `fcvt.s.w`, `fmv.x.w`, `fmv.w.x`, compares) are recognised by `funct5` and get the right mix of `rs1_src` and `rd_dst`.
@@ -305,3 +328,124 @@ The call and return convention is from the spec:
 RAS does not need that many entries compared with the other two. The RAS will only overflow and overwrite the oldest value when the chain of nested calls is longer than the size of the stack. We choose a stack pointer of 4 bits which gives 16 entries.
 
 ---
+
+### Memory hierarchy
+
+Two separate L1d and L1i caches connect to a unified L2 memory through L1 controller. L2 cache then connects to the main memory. 
+
+All levels talk with a request/ready handshake and move whole blocks. An L1 hit is combinational, any miss freezes the pipeline until the block arrives and the access is replayed to get a hit.
+
+| Level | Default size | Associativity | Block | features |
+|-------|-------------|----------------|-------|--------|
+| L1i | 512 B | 2-way | 32 B (8 words) | read only, tree-PLRU |
+| L1d | 1 KiB | 2-way | 16 B (4 words) | write-back, write-allocate, tree-PLRU |
+| L2 | 4 KiB | 8-way | 32 B (8 words) | write-back, write-allocate, tree-PLRU, 3-cycle hit |
+| Main memory | 4 KiB + 128 KiB | - | 32 B per request | `MEM_LATENCY` cycles (10) |
+
+Both L1s are 2-way associative to minimise the delay since L1 reads are combinational. L2 is 8-way accociative to minimise the miss rate since L1 fetch is synchronous. The block size of L1i is double the size of L1d, this is intended to demonstrate that instruction memory has stronger spatial locality compared to data memory. L2's block must be at least as large as both L1 blocks so that an L1 block never spans two L2 blocks.
+
+All sizes are parameters of `top`.
+
+#### Pseudo-LRU implementation:
+
+The cache we designed has more than two ways, which makes tracking the least recently used way becomes very complicated. There are True-LRU implementations and one efficient algorithm is based on hash map, which is only applicable to software. The hardware True-LRU needs to encode all possible orders of ways. For n ways, the minimum requirement is $\log_2(n!)$. This grows rapidly with associativity (16 bits for 8 ways) and the decoding combinational logic also adds a lot of delay if the minimum encoding is implemented. Then it becomes a trade-off between delay and memory size. PLRU (Pseudo Least Recently Used) algorithms are more common as they can reach a decent accuracy without adding too much memory.
+
+From the lecture note, one way of implementing a pseudo-LRU is dividing ways into groups of 2 ways and giving each group a U bit (used bit) to indicate the less used way inside the group. Then the new data picks a group randomly and replaces the less used way. This is easy to implement and requires k/2 bits for k ways.
+
+When Martin looked up pseudo-LRU implementation online, an algorithm called [Tree-PLRU](https://en.wikipedia.org/wiki/Pseudo-LRU) showed up very often:
+
+A binary tree is built to find the victim way by traversing down the tree according to the node bit (0 to left, 1 to right). And each leaf node corresponds to a way. When updating the tree, traverse up the tree from the leaf that has a hit to the root and set all the bit it passes to the opposite direction of the path. This algorithm in some sense is built on the lecture algorithm as the layer of nodes above the leaf nodes are essentially U bits.
+
+Instead of choosing the group randomly, this algorithm tends to choose the other half of the ways from the most recently used one. This makes sense since the non-leaf node bits keep track of which half was accessed lately. So it is more likely to select the least recently used group. The extra cost in memory increases from $\frac{n}{2}$ to $n-1$. Both are $\Omicron(n)$ and the improvement in accuracy is worth it.
+
+And it’s quite easy to implement. In a binary tree, the path from the root to the leaf can be directly read from each bit of the way number.
+
+#### Misaligned memory access:
+
+The memory without cache does not care about aligness since it essentially reads four separate bytes from the RAM/ROM. However, when caches are added, this becomes problematic since load/save half/word may access a word or half of a word across the block boundary. Two lookups are needed and possibly two misses will occur. This will add real complexity and make the cache slow.
+
+Standard compilers will automatically align integer and short data structures, meaning typical C programs won’t run into these misaligned accesses anyway. And according to the spec:
+![Misaligned memory access](statements/pics/Misaligned_memory.png)
+RISC-V Instruction Set Manual v2.2, Page 19
+
+So our implementation only raise the `l1d_misaligned` and/or `l1i_misaligned` flags when the address is misaligned and that memory access is treated as `nop`.
+
+#### `memory/memory.sv`
+Wrapper that instantiates L1i, L1d, L1 controller, L2 and main memory and wires them together. The CPU only sees the L1 CPU side ports: instruction fetch (`pc`, `instr`, `l1i_miss`, `l1i_misaligned`) and data access (`funct3`, `data_addr`, `data_in`, `load`, `w_en`, `data_out`, `l1d_miss`, `l1d_misaligned`).
+
+#### `memory/cache_L1i.sv`
+Read-only instruction cache. Combinational hit path. a 2-state FSM (`IDLE`, `FETCH`) handles misses by putting the miss address and victim way into buffers and requesting the block from L2. After the fill, the access hits on the next cycle. The victim is the first invalid way, or the tree-PLRU choice if there is no vacancy.
+
+#### `memory/cache_L1d.sv`
+Data cache. Design decisions:
+- **Load extension lives in the cache.** `funct3` selects `lb/lh/lw/lbu/lhu` and the cache returns the already sign- or zero-extended value, so there is no separate data-memory controller.
+```SystemVerilog
+aligned_word = data[set_look][way_hit_index][block_look];
+byte_out     = aligned_word[(8*byte_look)+:8];
+half_out     = aligned_word[(16*byte_look[1])+:16];
+
+cpu_data_out = '0;
+if (hit) begin
+    case (funct3)
+        LB:      cpu_data_out = {{(DATA_WIDTH - 8) {byte_out[7]}}, byte_out};
+        LH:      cpu_data_out = {{(DATA_WIDTH - 16) {half_out[15]}}, half_out};
+        LW:      cpu_data_out = aligned_word;
+        LBU:     cpu_data_out = {{(DATA_WIDTH - 8) {1'b0}}, byte_out};
+        LHU:     cpu_data_out = {{(DATA_WIDTH - 16) {1'b0}}, half_out};
+        default: cpu_data_out = aligned_word;
+    endcase
+end
+```
+- **Stores are byte-masked.** `cpu_w_en` (from `mem_write`) is shifted by the byte offset, and so is the store data, so `sb` and `sh` only change their own bytes.
+- **3-state miss FSM** (`IDLE`, `WRITE`, `FETCH`): a dirty victim is written back to L2 first, then the new block is fetched. The miss address and victim are stored in buffer so the request stays stable while the CPU is frozen.
+- The store-alignment logic is deliberately kept outside the main `always_comb`: Verilator treats one `always_comb` block as one node, and having the store data and the load data in the same block created a false combinational loop through the atomic unit.
+
+#### `memory/L1_ctrl.sv`
+Controller between the two L1s and the single L2 port.
+- **Fixed priority to L1d** when both request in the same cycle, and the winner is **locked until L2 answers** (`wait_res`, `req_q`) so a request can never be switched halfway.
+```SystemVerilog
+if (wait_res) req_d = req_q;
+else req_d = l1d_req;  // L1d dicides
+```
+- L2 blocks are wider than L1 blocks, so the controller picks the right slice of the L2 block for each L1 (`part_d`, `part_i`). For L1d write-backs it replicates the L1d block across the L2 width and sets one bit of `l2_we_bit` to say which slice is real. `l2_we_bit` can technically be encoded to `l2_wen` which indicate the number of the L1 block inside the L2 block that is being written. But `l2_wen` becomes a 0-bit signal when one L1 and L2 have the same block size. This saves bit when the size of L1 and L2 blocks differ a lot but it is not implemented due to the 0-bit issue.
+
+#### `memory/cache_L2.sv`
+Shared, unified, 8-way second-level cache. Unlike the L1s it has a **synchronous lookup**: a request is snapshotted in `IDLE`, looked up in `LOOKUP`, and answered in `RESPOND`, so a hit takes 3 cycles. This is intentional: an 8-way compare is slow, and registering the request keeps that compare off the L1's critical path. On a write hit only the slices marked in `l1_we_bit` are merged and the block is marked dirty. On a miss a dirty victim goes to `WRITE` first, then `FETCH` brings the block from main memory and the FSM goes back to `LOOKUP`, where it now hits (a write miss therefore fetches first and merges afterwards).
+
+#### `memory/main_memory.sv`
+Main memory with two byte arrays: the instruction region (`$readmemh(PROGRAM_FILE)`) and the data region (`$readmemh(DATA_FILE)`), chosen by comparing the upper address bits with `INSTR_BASE`. Every request takes `LATENCY` cycles before the one-cycle `ready` pulse; reads are combinational underneath, writes happen on the `ready` cycle. Testbenches can preload data by writing `top->rootp->top__DOT__mem__DOT__main_mem__DOT__data_array` directly.
+
+---
+
+### Atomics
+
+#### `atomic_unit.sv`
+Implements the A extension in the M stage, next to L1d. The address comes from the ALU (`rs1 + IMM`, `IMM = '0`), L1d reads the old word as for a load, and the atomic unit computes the new value and drives L1d's write port through two muxes in `top` (`mem_data_in_mux`, `mem_wen_mux`). Because an L1d hit reads combinationally and writes on the clock edge, an AMO is a single-cycle read-modify-write when it hits, and under a miss the whole pipeline is frozen so the atomicity is promised.
+
+- **LR/SC**: `lr.w` sets a reservation on the word address; `sc.w` succeeds (writes, returns 0) only if the reservation is valid for the same word, otherwise returns 1 without writing. Any `sc.w` clears the reservation.
+- **AMOs** write `mem op rs2` and return the old memory value. An AMO or ordinary store to the reserved word clears the reservation. Word granularity is enough because L1d never lets a store cross a word boundary.
+- **`flag`**: raised for atomic instrucions with an unknown `funct5`, `funct3 != 010`, a misaligned address, or `lr.w` with `rs2 != 0`. A flagged instruction does not write memory or change the reservation.
+- `enable` is `validM && !l1i_miss`, not `!freeze`: using `l1d_miss` there would form a combinational loop through the cache. `hold = l1d_miss` keeps the reservation unchanged while L1d is filling.
+- `aq`/`rl` bits are ignored: with one in-order excecution flow and a blocking cache, every access is already performed in program order.
+
+---
+
+### Zicsr
+
+#### `csr/csr.sv`
+The CSR file, accessed in E. Registers: `mscratch` (0x340), `mcycle` (0xB00), `minstret` (0xB02), `fflags` (0x001), `frm` (0x002) and `fcsr` (0x003, a view of `{frm, fflags}`). The addresses are from the privileged spec 2.1. CSR Address Mapping Conventions.
+
+Reads are combinational and an unimplemented address reads 0 and ignores writes. In our implementation, only FPU actually uses CSRs and other registers are for demonstration and testing. The framework can be reused simply by adding more registers to `csr.sv`.
+- `mcycle` counts every clock cycle, including frozen ones.
+- `minstret` counts `retire = validW && !freeze`, so a frozen instruction is counted once.
+- `fflags` is **accumulated**: each valid FP arithmetic instruction ORs its flags in, and only a CSR write can clear them. `top` raises `fflags_en` only when the FPU result is final (`!fpu_busy`) so a 27-cycle `fdiv` or `fsqrt` contributes once.
+- `frm` is exported to the FPU for instructions that use the dynamic rounding mode.
+
+#### `csr/csr_alu.sv`
+
+Computes the CSR write value from the old value: `csrrw` writes the source, `csrrs` ORs it in, `csrrc` clears its bits. As the spec requires, `csrrs/csrrc` with `rs1 = x0` (or a zero immediate) do not write at all. In `top`, `funct3[2]` chooses between `rs1` and the 5-bit zero-extended immediate (As shown in the figure below), and `w_en` is gated with `validE && !freeze`.
+![CSR instructions](statements/pics/CSR.png)
+
+---
+
+
