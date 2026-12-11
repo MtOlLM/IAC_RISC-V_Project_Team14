@@ -1,3 +1,293 @@
+Xichao | 10-12-2026 23:30:20
+last two memory tests, fetch checks the whole of program.hex byte flipped and misaligned flags fire for lw lh and ifetch
+
+AI usage: debugged some of my code and had it help me convert the program.hex bytes to little endian words
+
+Martin Oliver Li Ma | 10-12-2026 12:36:53
+added testbench for rv32f.
+The tb file compiles and runs the generator so the cpu read and run all the tests from memory, similar to the arith testbench for rv32im.
+
+AI Usage: Claude wrote the testbench
+
+Martin Oliver Li Ma | 10-12-2026 09:41:51
+added fma module and testbench.
+
+The wrap is for testing only.
+
+AI Usage: Same as previous modules. Claude wrote the testbench and I proofread it.
+
+Martin Oliver Li Ma | 10-12-2026 08:09:23
+added fp32 to integer module and testbench.
+The wrap is for testing only.
+organised all test_wraps to a separate folder.
+
+AI Usage: Same as previous modules. Claude wrote the testbench and I proofread it.
+
+Martin Oliver Li Ma | 10-12-2026 07:11:07
+added integer to fp32 module and testbench.
+The wrap is for testing only.
+
+AI Usage: Same as previous modules. Claude wrote the testbench and I proofread it.
+
+Martin Oliver Li Ma | 10-12-2026 06:39:54
+added iterative sqrt module.
+The wrap is for testing only.
+
+AI Usage: Same as previous modules. Claude wrote the testbench and I proofread it. Claude also helps me identify if the method I came up is identical to a method I saw on wikipedia
+
+Martin Oliver Li Ma | 10-12-2026 04:31:17
+added iterative division module and testbench.
+The wrap is for testing only.
+
+AI Usage: Same as previous modules. Claude wrote the testbench and I proofread it.
+
+Martin Oliver Li Ma | 10-12-2026 03:21:04
+added multiplication module and testbench.
+The wrap is for testing only.
+
+AI Usage: Same as add_sub module. Claude wrote the testbench and I proofread it.
+
+Martin Oliver Li Ma | 10-12-2026 02:43:09
+added add_sub module and testbenches for add_sub and pack.
+the wrap is used for testing only. All modules will share the pack and unpack module in fpu.
+
+AI Usage: I suggested the wrapping for testing. Claude wrote both cpp testbenches and I proofread them.
+
+Xichao | 09-12-2026 22:14:00
+some memory tb sketch, added some potential test cases which is interesting. Nothing solid, Martin reckons the cache already works since the whole system runs but ill stress test it a bit anyway
+
+AI usage: conversed with chatgpt about testing strategies for the set associative cache hierarchy and got it to explain our implementation
+
+Martin Oliver Li Ma | 09-12-2026 19:43:55
+Added pack module.
+That was a lot of spec reading...
+
+AI Usage: Claude helps me read the specs: it locates the information I need and explains confusing definitions.
+
+Martin Oliver Li Ma | 09-12-2026 15:23:30
+updated scripts.
+Different modules can now be organised into subfolders.
+
+AI Usage: Claude wrote the changes and I profread them.
+
+rupertlam | 05-12-2026 17:05:05
+its verified
+
+ai usage: writing the assembly
+rupertlam | 05-12-2026 17:04:21
+csr stuff
+
+ai usage: knowing what to prioritise/is more important
+Martin Oliver Li Ma | 05-12-2026 10:01:09
+updated atomic unit and L1d cache, and top accordingly.
+
+fixed a true combinational loop:
+l1d_miss -> freeze -> atomic_unit.enable -> (when atomic instr) -> l1d.cpu_w_en -> l1d.misaligned -> l1d_miss.
+breaking the connection from l1d_miss to enable fixes this problem. L1d holds the output to L2 until the refill finishes anyway so this is fine. A hold signal is added so the reservation will not be cleared during the miss.
+
+the one is a false combinational loop:
+the detail is in the comment above the always_comb block of the cache_L1d.sv module.
+
+AI Usage: Claude explains what is a combinational loop. Claude identified the false combinational loop and suggested the fix.
+
+Martin Oliver Li Ma | 05-12-2026 09:37:44
+updated testbench.
+Misaligned addresses now raise l1d_misaligned flag instead of halting the whole cpu.
+
+AI Usage: Claude helps with understanding the assembly and updating it according to the rtl. Claude also suggests the test of keeping the reservation uncleared while hold signal is high.
+
+Martin Oliver Li Ma | 05-12-2026 01:29:08
+updated top and top-arith_tb.cpp.
+Added freeze to the idle conditions. In top, freeze is made public so verilator doesn't optimise it away.
+
+AI Usage: Claude explains why the freeze signal can't be read in the same way as validW and reg_writeW without making it public. And she provide the verilator comment in the top.sv to make the freeze signal public.
+
+rupertlam | 04-12-2026 14:30:07
+zba verification
+
+AI usage; writing the assembly
+Martin Oliver Li Ma | 04-12-2026 12:02:34
+added main memory module.
+Pretty much combining previous RAM and ROM together.
+A counter is added to manually set a latency so a L2 miss actually costs something.
+
+AI Usage: Claude suggests the latency value.
+
+Martin Oliver Li Ma | 04-12-2026 11:33:28
+changed the cache capacity.
+Otherwise the L2 cache is four times as big as the intruction memory in the main memory.
+
+AI Usage: Claude suggests the ratio of different caches relative to the size of the main memory.
+
+Martin Oliver Li Ma | 04-12-2026 06:53:16
+Added an L1_ctrl module which handles requests and responses between L1d, L1i and L2.
+
+AI Usage: asked Claude whether L1d or L1i should have the access to L2 when they request in the same clock cycle. L1d wins as it holds an older instruction. Asked some syntax questions in bit selection as well.
+
+Martin Oliver Li Ma | 04-12-2026 02:20:09
+modified cache.sv to L1d.
+The sign extension and bit selection for load instructions are integrated into the cache.
+
+AI Usage: I saw this syntax when reading through the code: [Starting_Bit +/- : No_Bits_selected]. Asked Claude if this is legal syntax and if the starting bit is included.
+
+rupertlam | 03-12-2026 02:09:17
+data cache
+
+ai usage: learning/understanding wtf i have to consider when writing a cache and $clog2 and troubleshooting (ie just checking for mistakes)
+
+Martin Oliver Li Ma | 03-12-2026 01:28:22
+added non-arithmetic test for rv32i.
+The assembly is generated by the .cpp testbench. It is a self-tested program and the results are sent to the testbench through a0.
+
+AI Usage: I wrote the framework of the testbench and gave Claude a list of tests I want to conduct. I gave Claude the encoding for a0 value to send the test result to the testbench. Claude added two more tests and wrote the code for assembly generation. The code is proofread and some minor changes were made.
+
+Martin Oliver Li Ma | 02-12-2026 23:14:55
+added testbench for arithmetic instructions.
+fixed a few typos in rtl according to the testbench.
+AI Usage: Claude helps writing the function that load the .mem file in .cpp testbench. I asked about how to read the signal inside the top directly from the testbench.
+
+Martin Oliver Li Ma | 02-12-2026 07:38:59
+added a cpp file that generates pairs of random varaibles for arithmetic testing.
+
+AI Usage: Claude taught me the syntax of snprintf function, printf format codes, and to_string function. It also suggests special values worth testing deliberately.
+
+rupertlam | 01-12-2026 21:31:05
+files edited
+
+ai usage: troubleshooting
+rupertlam | 01-12-2026 21:29:59
+verification done. everythging works
+
+ai usage: troubleshooting (reading error messages)
+Xichao | 27-11-2026 17:16:55
+Group the single-cycle datapath into pipeline stages
+
+Use distinct signal names for fetch, decode, execute, memory, and writeback. Keep the connections combinational so instruction timing stays the same
+
+AI usage: Codex ran Verilator lint, and compared CPU simulation traces with the previous commit.
+
+Xichao | 27-11-2026 17:16:55
+been drawing up a way to have a generic pipeline for all registers
+
+AI usage: Asked chatgpt if its possible and i was encouraged and given some directions
+
+Xichao | 27-11-2026 17:16:55
+decode/execute cycle pipeline register
+
+AI usage: asked ai to debug for code and run simple tests
+
+Xichao | 27-11-2026 17:16:55
+fetch decode pipeline registers valid bit, First pipeline register: holds instr, pc, pc+4 for Decode. en=0 holds (stall), clr=1 clears to a bubble (flush), valid marks
+real instructions vs bubbles. Not wired into top yet
+
+AI usage: tested reset/stall/flush in a scratch testbench; I reviewed it
+
+Xichao | 27-11-2026 17:16:55
+moving the branch decisions out of the control unit and grouping branching logic to try to contain them all in one single stage in preparation for pipelining
+
+AI usage: did some research on potential problems to look out for and questioned it for logical errors
+
+Xichao | 27-11-2026 17:16:55
+now regfile clk is changed at negative edge instead, making sure that everything updates happens half way through the cycle so that following pipelined instruction can take updated value instead
+
+AI usage: used to go through lecture material and pipelining concepts
+
+SoniaLong | 27-11-2026 01:07:53
+Atomic extension, ai usage: to learn what modules do I need to include, connection between files, testing method, and debugging.
+
+rupertlam | 26-11-2026 15:21:17
+the files in tb for verification
+
+program.hex and data.hex are replaceable, should be able to see by reading the notes in the testbenches? 
+
+AI usage: asm2hex -> i know theres a way to change files to hex with make reference but yk poor reading comprehension so i made this already. whoops
+Martin Oliver Li Ma | 26-11-2026 10:50:15
+Updated f1 assembly, added a peudo-random number generator to trun all the lights off.
+
+AI Usage: I did't really intend to but i was googling the primitive polynomials for 32 bits and Gemini just forcefully showed me the C++ code. So probably I should claim it here:(
+
+Martin Oliver Li Ma | 25-11-2026 21:56:50
+Fixed the logics for up_push and up_pop.
+Added two more tests for coroutine.
+
+AI Usage: Claude explains what is a coroutine and why it is useful to implement
+
+Martin Oliver Li Ma | 25-11-2026 19:42:14
+Keep the bpu separated from the combinational logics parsing the execution outputs.
+It's definitely not because I can't be borthered to write the whole testbench again.
+
+AI Usage: Claude taught me how to restore a file to its state before one specific commit.
+
+Martin Oliver Li Ma | 24-11-2026 13:39:51
+Updated the testbench of bpu.
+Fixed a naming inconsistency in bht.sv.
+
+AI usage: Claude suggests what kind of testing is worth doing for my choice of branch predictor
+
+Martin Oliver Li Ma | 23-11-2026 23:21:16
+updated btb.sv: previous implementation essentially uses way bit as another set bit. An index array is added so new value can overwrite the older value.
+
+AI Usage: I was considering using for loops in the previous implementation so already asked some questions about the synthesizability. Claude double checks my usage of for loops for combinational logic is synthesizable.
+
+Martin Oliver Li Ma | 22-11-2026 23:41:53
+added btb.sv: branch target buffer
+
+AI Usage: Asked about for loop syntax and if all of them can be synthesized in SV
+
+rupertlam | 22-11-2026 17:27:53
+tests for the cpu
+
+not done the f1 stuff yet
+
+ai usage: troubleshooting and converting .s to .hex
+SoniaLong | 22-11-2026 15:08:49
+F1 program and tests, fixed some CPU control flow, AI usage for detecting errors
+
+Martin Oliver Li Ma | 21-11-2026 21:31:17
+added hex function so the outputs are in the hex.
+
+AI Usage: Claude suggests the std::snprintf() function for conversion
+
+Martin Oliver Li Ma | 21-11-2026 16:26:30
+completed the alu_tb.cpp
+
+AI Usage: Claude suggests the way to generate random numbers
+
+Martin Oliver Li Ma | 21-11-2026 16:19:30
+added a flag to the verilator command -Wno-fatal so the verilator will pass with warnings like bits not used and so on.
+
+AI Usage: Claude suggests the flag to achieve this
+
+Martin Oliver Li Ma | 21-11-2026 15:25:53
+Move previous ALU test to another folder so doit.sh can find the .sv file properly
+Build the reference model for ALU with M extension in C++
+
+AI Usage:  Claude suggests the data structure intN_t and uintN_t for testbench. Provides the link of the C++ usual arithmetic conversions so the arithmetic operations in C++ and SV are consistent. Explains the mechanism of static_cast<> function.
+
+rupertlam | 21-11-2026 15:09:39
+ALU verification
+
+Did I push this right? 
+
+AI Usage: Learning how to write the gtest
+rupertlam | 19-11-2026 16:38:25
+Memory control unit 
+
+Replacement of data memory module (ram)
+AI Usage: deciphering what Martin is telling me to do.
+Martin Oliver Li Ma | 19-11-2026 10:56:17
+Updated ALU with complete arithmetic and logical functions, changed the width of ALUctrl to 3:0 and replaced eq with a complete branch_ctrl [2:0] signal
+Fixed a little typo in sign_ext module
+
+AI Usage: Claude suggests the encoding of ALU opcode so the decode is just a concatenation
+
+Martin Oliver Li Ma | 19-11-2026 10:14:10
+Added enum so the code is more readable
+Added J and U type immediate parsing
+Change the width of imm_src to 2:0 for 5 types of instructions
+
+AI Usage: Asked Claude some questions about enum syntax in SV
+
 Martin Oliver Li Ma | 15-11-2026 17:10:44
 verified sine wave generator
 AI Usage: Claude wrote the code for parsing the sine.mem file to a vector of uint8_t
