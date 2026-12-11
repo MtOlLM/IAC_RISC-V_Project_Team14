@@ -32,6 +32,8 @@ protected:
         top->WD3 = data;
         top->WE3 = 1;
         runSimulation(1);
+        runSimulation(1);
+        top->eval();   // evaluate the falling edge: the regfile writes on negedge
         top->WE3 = 0;
     }
 
