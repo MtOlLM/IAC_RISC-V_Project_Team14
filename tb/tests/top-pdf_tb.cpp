@@ -90,6 +90,7 @@ TEST_F(cpuTest, pdfTest)
 
 int main(int argc, char **argv)
 {
+    system("./compile.sh asm/5_pdf.s");
     top = new Vdut;
     tfp = new VerilatedVcdC;
 
