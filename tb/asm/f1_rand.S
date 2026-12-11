@@ -1,8 +1,8 @@
 .text
 .globl main
 
-// 33 is the value gives roughly 1s delay in Martin's laptop
-// M1 Pro MacBook Pro, macOS Golden Gate 27.2.1
+# 33 is the value gives roughly 1s delay in Martin's laptop
+# M1 Pro MacBook Pro, macOS Golden Gate 27.2.1
 .equ DELAY_TIME, 33
 .equ MIN_OFF_TIME, 17
 .equ SEED, 0x87654321
