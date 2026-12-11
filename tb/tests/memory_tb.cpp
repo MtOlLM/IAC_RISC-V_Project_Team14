@@ -205,6 +205,7 @@ TEST_F(MemoryTestbench,MisalignedFlaggedTest)
 
 int main(int argc, char **argv)
 {
+    system("./compile.sh asm/program.S");
     testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

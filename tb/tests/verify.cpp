@@ -72,6 +72,7 @@ TEST_F(cpuTest, jal_ret)
 
 int main(int argc, char **argv)
 {
+    system("./compile.sh asm/4_jal_ret.s");
     top = new Vdut;
     tfp = new VerilatedVcdC;
 
