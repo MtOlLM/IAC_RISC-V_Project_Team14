@@ -43,11 +43,11 @@ This section documents every RTL module in `rtl/` and every testbench in `tb/tes
    - [Hazard unit](#hazard-unit)
    - [Small building blocks](#small-building-blocks)
 6. [Verification](#verification)
-   - [Tools you need](#tools-you-need)
+   - [Tools needed](#tools-needed)
    - [How the scripts work](#how-the-scripts-work)
    - [Testbench reference](#testbench-reference)
    - [Generators, programs and data files](#generators-programs-and-data-files)
-   - [Adding a new test](#adding-a-new-test)
+7. [Team AI Usage Declaration](#team-AI-usage-declaration)
 
 ---
 
@@ -90,13 +90,12 @@ tb/
   doit.sh                 builds and runs testbenches with Verilator + GoogleTest
   compile.sh              assembles a .s/.S/.c file into tb/program.hex
   run_atomic.sh           builds and runs the two atomic tests in a temp folder
-  asm2hex.sh              converts every .s in a folder to .hex (old single-cycle flow)
   tests/                  all testbenches (*.cpp) and the shared headers
   gen/                    host-side generators for random/reference test data
   asm/                    test programs
-  pdfs/, sine.mem         data for the demo programs
+  pdfs/                   data for the demo programs
   vcds/                   waveforms written by the testbenches
-reference_pdfs/           RISC-V spec, privileged spec, reference card, IEEE 754
+reference_pdfs/           RISC-V unprivileged spec, privileged spec, reference card, IEEE 754
 statements/               individual statements
 ```
 
@@ -190,6 +189,7 @@ Design decisions:
 - **`ALU_ctrl` is mostly a concatenation of instruction bits**, so the decoder has almost no per-instruction logic. R-type uses `{funct7[0], funct7[5], funct3}`; when `funct7[4]` is set (only Zba uses it) bit 3 comes from `funct7[4]` instead, which lands `sh1add/sh2add/sh3add` on spare encodings of `alu_i`. `funct7[0]` selects the M unit. I-type uses `{00, funct3}` and only right shifts copy bit 30.
 
 Encodings:
+
 ![arithmetic instructions I](statements/pics/arith_I.png)
 ![SH1ADD](statements/pics/SH1ADD.png)
 ![SH2ADD](statements/pics/SH2ADD.png)
@@ -311,6 +311,7 @@ else if (!up_taken && (|counter[idx_u]))
 ```
 
 Martin initially considered implementing a very complex branch predictor: a tournament stucture with local and global history predictor. However, after doing further research, it is found that the bimodal predictor already has a decent accuracy and fancy predictors only outperform small predictors when the predictor size scales.
+
 ![Branch Predictor Comparison](statements/pics/branch_predictor_comparison.png)
 
 Desmet, Veerle & Eeckhout, Lieven & De Bosschere, Koen. (2004). Evaluation of the Gini‐index for Studying Branch Prediction Features. AIP Conference Proceedings. Figure 5 
@@ -356,16 +357,34 @@ When Martin looked up pseudo-LRU implementation online, an algorithm called [Tre
 
 A binary tree is built to find the victim way by traversing down the tree according to the node bit (0 to left, 1 to right). And each leaf node corresponds to a way. When updating the tree, traverse up the tree from the leaf that has a hit to the root and set all the bit it passes to the opposite direction of the path. This algorithm in some sense is built on the lecture algorithm as the layer of nodes above the leaf nodes are essentially U bits.
 
-Instead of choosing the group randomly, this algorithm tends to choose the other half of the ways from the most recently used one. This makes sense since the non-leaf node bits keep track of which half was accessed lately. So it is more likely to select the least recently used group. The extra cost in memory increases from $\frac{n}{2}$ to $n-1$. Both are $\Omicron(n)$ and the improvement in accuracy is worth it.
+Instead of choosing the group randomly, this algorithm tends to choose the other half of the ways from the most recently used one. This makes sense since the non-leaf node bits keep track of which half was accessed lately. So it is more likely to select the least recently used group. The extra cost in memory increases from $\frac{n}{2}$ to $n-1$. Both are $\Omicron(n)$ and the improvement in accuracy is worth using a few more bit.
 
 And it’s quite easy to implement. In a binary tree, the path from the root to the leaf can be directly read from each bit of the way number.
+```SystemVerilog
+//tree plru update
+node    = 1;
+plru_up = plru[set_look];
+for (int l = WAY_WIDTH - 1; l >= 0; l--) begin
+    plru_up[node] = ~way_hit_index[l];  //opposite direction
+    node          = 2 * node + int'(way_hit_index[l]);
+end
 
+//tree plru victim (lookup)
+node            = 1;
+plru_victim_way = '0;
+for (int l = WAY_WIDTH - 1; l >= 0; l--) begin
+    plru_victim_way[l] = plru[set_look][node];
+    node               = 2 * node + int'(plru[set_look][node]);
+end
+```
 #### Misaligned memory access:
 
 The memory without cache does not care about aligness since it essentially reads four separate bytes from the RAM/ROM. However, when caches are added, this becomes problematic since load/save half/word may access a word or half of a word across the block boundary. Two lookups are needed and possibly two misses will occur. This will add real complexity and make the cache slow.
 
 Standard compilers will automatically align integer and short data structures, meaning typical C programs won’t run into these misaligned accesses anyway. And according to the spec:
+
 ![Misaligned memory access](statements/pics/Misaligned_memory.png)
+
 RISC-V Instruction Set Manual v2.2, Page 19
 
 So our implementation only raise the `l1d_misaligned` and/or `l1i_misaligned` flags when the address is misaligned and that memory access is treated as `nop`.
@@ -444,6 +463,7 @@ Reads are combinational and an unimplemented address reads 0 and ignores writes.
 #### `csr/csr_alu.sv`
 
 Computes the CSR write value from the old value: `csrrw` writes the source, `csrrs` ORs it in, `csrrc` clears its bits. As the spec requires, `csrrs/csrrc` with `rs1 = x0` (or a zero immediate) do not write at all. In `top`, `funct3[2]` chooses between `rs1` and the 5-bit zero-extended immediate (As shown in the figure below), and `w_en` is gated with `validE && !freeze`.
+
 ![CSR instructions](statements/pics/CSR.png)
 
 ---
@@ -457,12 +477,14 @@ The FPU sits in E alongside the ALU. Operands arrive through the forwarding muxe
 **Reference specification** This FPU implementation follows [IEEE 754](https://ieeexplore.ieee.org/document/8766229) (IEEE Standard for Floating-Point Arithmetic).
 
 All F extension instructions are implemented:
+
 ![F extension](statements/pics/F_ext.png)
+
 Except for FLW and FSW which are memory load and save for floating point registers, all other instructions are processed within the FPU.
 
 Shared design decisions:
 
-- **Overall dataflow:** All three oprands are unpacked by three `fp32_unpack` modules and passed to different arithmetic units. And the selected result is passed to `fp32_pack` for rounding and normalisation.
+- **Overall dataflow:** All three oprands are unpacked by three `fp32_unpack` modules and passed to different arithmetic units. And the selected result is passed to `fp32_pack` for rounding and denormalisation.
 - **Internal format** (between unpack and pack): a `sign` bit, a signed 10-bit **biased** `exp` because exponent can go up to $254-(-22)+127 = 403$ in division so 10 bits are needed for signed `exp`, and a 24-bit `fraction` with the explicit leading one, plus `zero/inf/nan/subnorm/snan` flags. The normalised fraction passed to `fp32_pack` is 26-bit with two extra bits for rounding.
 - **Subnormals are normalised at unpack time.** The exponent is allowed to go below 1 (hence 10 signed bits), so no arithmetic unit needs special subnormal route, the packer denormalises at the end if needed.
 - **fp rounding happens once, in `fp32_pack`,** for all five modes (RNE, RTZ, RDN, RUP, RMM). The rounding mode is `funct3` (only for instructions need output rounding), or `frm` when `funct3 = 111`.
@@ -472,6 +494,7 @@ RISC-V Instruction Set Manual v2.2, Page 48
 
 - **Tininess is detected after rounding**, the RISC-V choice, which sets `UF` correctly at the boundary of the normal range. [IEEE 754](https://ieeexplore.ieee.org/document/8766229) allows either before or after rounding. Arm chooses before rounding and that's why the UF flag is computed separately in the testbench.
 ![tininess](statements/pics/tininess_RV.png)
+
 - **Iterative divide and square root** (one result bit per cycle) instead of a large combinational array, it is much smaller with a low delay.
 - **A "real" fused multiply-add**: the full 48-bit product is added to `c` before any rounding, so there is only one rounding step instead of rounding twice after each step, as the [IEEE 754](https://ieeexplore.ieee.org/document/8766229) requires in Sectionn 5.4.1: 
 > fusedMultiplyAdd should be computed as if with unbounded range and precision and rounding only once at the end
@@ -492,6 +515,7 @@ FSGNJ:
 - `fmin/fmax`: `-0 < +0`; if one input is NaN the other is returned, if both are NaN the canonical NaN), NV for signalling NaN
 
 ![MIN_MAX](statements/pics/MIN_MAX_0.png)
+
 And the code shows the priority of the sign bit:
 
 ```SystemVerilog
@@ -519,6 +543,7 @@ It is mentioned in the fmin/fmax section of the RISC-V manual:
 > For the purposes of these instructions **only**, the value −0.0 is considered to be less than the value +0.0. 
 
 And the RISC-V spec references the [IEEE 754](https://ieeexplore.ieee.org/document/8766229) standard comparison:
+
 ![FCMP_RISC-V](statements/pics/RV_FCMP.png)
 
 In section 5.11 of [IEEE 754](https://ieeexplore.ieee.org/document/8766229), it specifies that the signs shall be ignored when both values are zeros during comparison.
@@ -731,19 +756,19 @@ Testing has two layers. **Unit tests** drive one module directly and compare it 
 
 ### How the scripts work
 
-**Run everything from `tb/`.** The testbenches use relative paths (`./compile.sh`, `asm/...`).
+**Run everything from `tb/`.** The testbenches use relative paths.
 
 ```bash
 cd tb
 ./doit.sh tests/alu-m_tb.cpp                        # one testbench
 ./doit.sh tests/top-arith_tb.cpp tests/bpu_tb.cpp   # several
 SEED=42 PAIRS=4000 ./doit.sh tests/top-arith_tb.cpp # top-arith_tb.cpp reads two environment variables
-bash run_atomic.sh                                  # the atomic tests (from tb/ or the repo root)
+./run_atomic.sh                                     # the atomic tests
 ```
 
 **`doit.sh`** works out which RTL module to test from the file name: it strips `_tb.cpp` and then everything from the first `-`. So `alu-m_tb.cpp` tests `alu`, `fp32_div_wrap_tb.cpp` tests `fp32_div_wrap`, and every `top-*_tb.cpp` tests `top`. (`verify.cpp` and `sine_verify.cpp` are special-cased to `top`) It finds that module anywhere under `rtl/`, passes every `rtl/` subfolder to Verilator with `-y`, builds with `-Wall --trace`, links GoogleTest, runs the binary, and prints a pass/fail summary.
 
-Running `./doit.sh` with no arguments runs every `tests/*.cpp`. That includes Vbuddy testbenches listed below, so it is better to name the testbenches you want.
+Running `./doit.sh` with no arguments runs every `tests/*.cpp`. That includes Vbuddy testbenches and listed below and `vbuddy.cpp` itself, so it is better to name the testbenches you want.
 
 **`compile.sh <file>`** assembles a `.s`/`.S` file (or compiles a `.c` file at `-O0`) for `rv32imaf_zicsr_zba`, links it at `0xBFC00000`, and writes the bytes to `tb/program.hex`, one byte per line, ready for `$readmemh`. It also writes a disassembly `<name>.dis` into `tb/`. CPU testbenches call it themselves before the model is built, so you never need to run it by hand for them.
 
@@ -818,12 +843,15 @@ All the FP unit tests compute flags in their own model rather than reading them 
 #### PDFs
 
 Gaussian, CYCLE = 5:
+
 ![Gaussian](statements/pics/gaussian_CYCLE5.jpeg)
 
 Noisy, CYCLE = 5:
+
 ![Noisy](statements/pics/noisy_CYCLE5.jpeg)
 
 Triangle, CYCLE = 1:
+
 ![Triangle](statements/pics/triangle_CYCLE1.jpeg)
 
 # Team AI Usage Declaration
