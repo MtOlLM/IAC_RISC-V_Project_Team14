@@ -810,8 +810,9 @@ All the FP unit tests compute flags in their own model rather than reading them 
 ### Photos and videos for Vbuddy tests
 
 #### F1:
-![F1 video](statements/pics/F1.mp4)
-
+<video width="640" controls>
+  <source src="statements/pics/F1.mp4" type="video/mp4">
+</video>
 #### PDFs
 
 Gaussian, CYCLE = 5:
